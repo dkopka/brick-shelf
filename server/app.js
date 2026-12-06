@@ -2,12 +2,29 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getSetting } from './db.js';
+import { createBrickognize } from './brickognize.js';
+import { createCaptureStore } from './capture.js';
 import { createRebrickable } from './rebrickable.js';
+import { captureRouter } from './routes/capture.js';
 import { API_KEY_SETTING, catalogRouter } from './routes/catalog.js';
 import { orphansRouter } from './routes/orphans.js';
 import { setsRouter } from './routes/sets.js';
 
-export function createApp({ db, images, clientDist, envApiKey = '', rebrickableBase, catalog, minIntervalMs }) {
+export function createApp({
+  db,
+  images,
+  clientDist,
+  envApiKey = '',
+  rebrickableBase,
+  catalog,
+  minIntervalMs,
+  captureDir,
+  brickognizeUrl,
+  listen = { host: '127.0.0.1', port: 3001 },
+}) {
+  const brickognize = createBrickognize({ baseUrl: brickognizeUrl });
+  const capture = createCaptureStore({ dir: captureDir, recognise: brickognize.identify });
+  const clientReady = () => Boolean(clientDist && fs.existsSync(path.join(clientDist, 'index.html')));
   catalog ??= createRebrickable({
     baseUrl: rebrickableBase,
     getApiKey: () => envApiKey || getSetting(db, API_KEY_SETTING) || '',
@@ -23,6 +40,7 @@ export function createApp({ db, images, clientDist, envApiKey = '', rebrickableB
   api.use(setsRouter({ db, catalog, images }));
   api.use(orphansRouter({ db }));
   api.use(catalogRouter({ db, catalog, images, envApiKey }));
+  api.use(captureRouter({ store: capture, catalog, listen, clientReady }));
   api.use((req, res) => res.status(404).json({ error: 'Not found' }));
   app.use('/api', api);
 

@@ -41,6 +41,16 @@ export const api = {
   updateOrphan: (id, body) => request('PATCH', `/orphans/${id}`, body),
   deleteOrphan: (id) => request('DELETE', `/orphans/${id}`),
   useOrphan: (id, setPartId, quantity = 1) => request('POST', `/orphans/${id}/use`, { setPartId, quantity }),
+  captureSession: (id) => request('POST', '/capture/sessions', id ? { id } : {}),
+  capturePhotos: (id) => request('GET', `/capture/sessions/${id}`),
+  markPhoto: (id, photoId, body) => request('PATCH', `/capture/sessions/${id}/photos/${photoId}`, body),
+  uploadPhoto: async (id, blob) => {
+    const res = await fetch(`/api/capture/sessions/${id}/photos`, { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw Object.assign(new Error(data?.error || `Upload failed (${res.status})`), { status: res.status });
+    return data;
+  },
+  colors: () => request('GET', '/catalog/colors'),
   lookup: (q) => request('GET', `/catalog/lookup?q=${encodeURIComponent(q)}`),
   settings: () => request('GET', '/settings'),
   saveSettings: (body) => request('PUT', '/settings', body),

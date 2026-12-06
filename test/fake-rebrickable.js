@@ -34,7 +34,18 @@ export function startFakeRebrickable() {
     if (req.get('authorization') !== 'key testkey1234567890') return res.status(401).json({ detail: 'Invalid key' });
     next();
   });
-  app.get('/api/v3/lego/colors/', (req, res) => res.json({ count: 1, next: null, results: [{ id: 0 }] }));
+  app.get('/api/v3/lego/colors/', (req, res) =>
+    res.json({
+      count: 4,
+      next: null,
+      results: [
+        { id: 0, name: 'Black', rgb: '05131D', is_trans: false, external_ids: { BrickLink: { ext_ids: [11] } } },
+        { id: 1, name: 'Blue', rgb: '0055BF', is_trans: false, external_ids: { BrickLink: { ext_ids: [7] } } },
+        { id: 4, name: 'Red', rgb: 'C91A09', is_trans: false, external_ids: { BrickLink: { ext_ids: [5] } } },
+        { id: 29, name: 'Bright Pink', rgb: 'E4ADC8', is_trans: false, external_ids: { BrickLink: { ext_ids: [104] } } },
+      ],
+    }),
+  );
   app.get('/api/v3/lego/sets/:num/', (req, res) =>
     req.params.num === '42652-1' ? res.json(FAKE_SET) : res.status(404).json({ detail: 'Not found.' }),
   );
@@ -69,6 +80,14 @@ export function startFakeRebrickable() {
     }
     res.status(404).json({ detail: 'Not found.' });
   });
+  // Parts list, filtered by BrickLink number ("3001old" is BrickLink's name for our 3001).
+  app.get('/api/v3/lego/parts/', (req, res) =>
+    res.json(
+      req.query.bricklink_id === '3001old'
+        ? { count: 1, next: null, results: [{ part_num: '3001', name: 'Brick 2 x 4', part_img_url: 'https://cdn.rebrickable.com/media/parts/3001.jpg' }] }
+        : { count: 0, next: null, results: [] },
+    ),
+  );
   app.get('/api/v3/lego/parts/:num/', (req, res) =>
     req.params.num === '3001'
       ? res.json({ part_num: '3001', name: 'Brick 2 x 4', part_img_url: 'https://cdn.rebrickable.com/media/parts/3001.jpg' })

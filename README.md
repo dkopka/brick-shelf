@@ -8,10 +8,28 @@ A small web app, run on your own computer, to keep track of the LEGO sets we own
 - **Count a set and mark missing pieces.** For example: set 42652 is missing 1 of its 2 pieces `6312452`. Type the element ID printed in the instructions into *Mark missing* on the set's page, or use the − / + buttons on a piece.
 - **Browse the collection like an online shop.** Each set is a tile marked **To count**, **Counting**, or (once counted) **✓ Complete** / **N missing pieces**. You can search, filter by status or owner, and sort.
 - **Keep a list of orphan pieces**: loose pieces you found that don't belong to the set you're counting. While you count, type a number into the orphan page's search box to see straight away whether that piece is in the pile.
+- **Identify pieces from a photo.** On the *Orphan pieces* page, click **📷 Identify piece** and scan the QR code with your iPhone. The phone opens a camera page; each photo you take appears on the Mac with the most likely pieces and colours. If one of your sets is missing that piece, it says so and **Put back** returns it to the set; otherwise **Add to orphan pieces**. You can also choose or drop photos on the Mac itself.
 - **Automatic matches.** When an orphan piece is the same piece a set is missing, both pages say so (★), and **Put one back** moves it into the set.
 - **A Missing pieces page** lists everything missing across all sets, which is handy for ordering replacements.
 
 Pictures are downloaded once and kept in `data/images/`, so the collection still shows its pictures without internet.
+
+## Identifying pieces with your iPhone
+
+Recognition is done by [Brickognize](https://brickognize.com), a free LEGO recognition service: only the photo is sent to it, nothing else.
+
+To use the iPhone camera, the app has to be reachable on your home Wi-Fi:
+
+1. Add `HOST=0.0.0.0` to your `.env` file (copy `.env.example` if you don't have one).
+2. Start the app with `npm start` (the phone page needs the built app, so not `npm run dev`).
+3. The first time, macOS may ask whether *node* may accept incoming connections: click **Allow**.
+4. On the *Orphan pieces* page, click **📷 Identify piece** and scan the QR code with the iPhone's Camera app. The iPhone must be on the same Wi-Fi as the Mac.
+
+Keep the page open on the phone and take as many photos as you like, one piece per photo. They queue up on the Mac and you handle them one by one. Tips for good results: one piece filling most of the picture, a plain contrasting background (white paper for dark pieces), good light.
+
+With `HOST=0.0.0.0`, anyone on your home network can open the app, so only do this on a network you trust.
+
+Without the iPhone, **Choose photos on this Mac** (or dragging photos onto the dialog) works the same way.
 
 ## Requirements
 
@@ -53,6 +71,7 @@ Copy `.env.example` to `.env` to change these:
 | `PORT` | `3001` | Port of the app |
 | `HOST` | `127.0.0.1` | Set to `0.0.0.0` to open the app from a phone or tablet on your home Wi-Fi (`http://<computer-ip>:3001`) |
 | `DATA_DIR` | `data` | Where the database and pictures are stored |
+| `BRICKOGNIZE_URL` | `https://api.brickognize.com` | Piece recognition service |
 
 ## How to use it while counting
 
@@ -85,15 +104,17 @@ server/                 Express API (Node.js)
   db.js                 database connection and piece-matching rule
   rebrickable.js        Rebrickable API client (rate-limited, paginated)
   images.js             downloads and caches pictures on disk
+  brickognize.js        piece recognition from photos
+  capture.js            photo sessions (iPhone → Mac)
   routes/sets.js        sets, inventories, missing pieces, stats
   routes/orphans.js     orphan pieces and "put one back"
   routes/catalog.js     piece lookup, image proxy, settings
 client/                 React frontend (Vite)
-  src/pages/            Collection, Board, Set, Missing pieces, Orphan pieces, Settings
+  src/pages/            Collection, Board, Set, Missing pieces, Orphan pieces, Settings, Capture (phone)
   src/plan.js           weekly plan, pace and finish-date maths for the board
   src/components/       shared UI pieces
 test/                   API tests against a fake Rebrickable server
-data/                   created on first run: brick-shelf.db + images/ (not in git)
+data/                   created on first run: brick-shelf.db, images/, captures/ (not in git)
 ```
 
 ### Database
@@ -127,6 +148,11 @@ An orphan matches a missing piece when it has the same **element ID**, or the sa
 | POST | `/api/orphans/:id/use` | `{ setPartId, quantity }`: move into a set |
 | GET | `/api/catalog/lookup?q=` | identify a piece by element ID or part number |
 | GET | `/api/img?u=` | cached picture |
+| POST | `/api/capture/sessions` | `{ id? }`: start (or reuse) a photo session; returns the phone link and QR code |
+| GET | `/api/capture/sessions/:id` | photos in a session with their recognition results |
+| POST | `/api/capture/sessions/:id/photos` | upload a photo (JPEG/PNG/WebP body); it's identified in the background |
+| PATCH | `/api/capture/sessions/:id/photos/:photoId` | `{ handled }` or `{ retry: true }` |
+| GET | `/api/catalog/colors` | all colours, with their BrickLink ids |
 | GET | `/api/stats` | totals for the header |
 
 ### Tests

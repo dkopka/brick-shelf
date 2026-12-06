@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
+import IdentifyDialog from '../components/IdentifyDialog.jsx';
 import { BrickImage, ColorDot, EmptyState, ErrorNote, PieceIds, Spinner, Stepper } from '../components/ui.jsx';
 
 export default function OrphansPage() {
@@ -10,6 +11,7 @@ export default function OrphansPage() {
   const [error, setError] = useState(null);
   const [query, setQuery] = useState('');
   const [neededOnly, setNeededOnly] = useState(false);
+  const [identifying, setIdentifying] = useState(false);
 
   const load = useCallback(() => api.orphans().then(setOrphans, setError), []);
   useEffect(() => {
@@ -48,7 +50,11 @@ export default function OrphansPage() {
             {neededCount > 0 && <strong className="good"> {neededCount} kind{neededCount === 1 ? ' is' : 's are'} missing from a set!</strong>}
           </p>
         </div>
+        <button className="btn btn-primary btn-lg" onClick={() => setIdentifying(true)}>
+          📷 Identify piece
+        </button>
       </section>
+      {identifying && <IdentifyDialog onChanged={changed} onClose={() => setIdentifying(false)} />}
 
       <AddOrphan onAdded={changed} notify={notify} />
 

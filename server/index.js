@@ -11,6 +11,9 @@ const app = createApp({
   clientDist: config.clientDist,
   envApiKey: config.rebrickableKey,
   rebrickableBase: config.rebrickableBase,
+  captureDir: config.captureDir,
+  brickognizeUrl: config.brickognizeUrl,
+  listen: { host: config.host, port: config.port },
 });
 
 const server = app.listen(config.port, config.host, () => {

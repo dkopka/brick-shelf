@@ -14,6 +14,8 @@ export const config = {
   dataDir,
   dbFile: path.join(dataDir, 'brick-shelf.db'),
   imageDir: path.join(dataDir, 'images'),
+  captureDir: path.join(dataDir, 'captures'),
+  brickognizeUrl: (process.env.BRICKOGNIZE_URL || 'https://api.brickognize.com').replace(/\/+$/, ''),
   clientDist: path.join(root, 'client', 'dist'),
   rebrickableKey: (process.env.REBRICKABLE_API_KEY || '').trim(),
   rebrickableBase: (process.env.REBRICKABLE_BASE_URL || 'https://rebrickable.com/api/v3').replace(/\/+$/, ''),

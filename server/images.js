@@ -10,6 +10,7 @@ export const DEFAULT_IMAGE_HOSTS = [
   'm.rebrickable.com',
   'www.lego.com',
   'img.bricklink.com',
+  'storage.googleapis.com', // Brickognize's reference pictures
 ];
 
 const EXT_BY_TYPE = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };

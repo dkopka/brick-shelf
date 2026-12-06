@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { NavLink, Route, Routes } from 'react-router';
+import { NavLink, Route, Routes, useLocation } from 'react-router';
 import { api } from './api.js';
 import BoardPage from './pages/BoardPage.jsx';
+import CapturePage from './pages/CapturePage.jsx';
 import CollectionPage from './pages/CollectionPage.jsx';
 import MissingPage from './pages/MissingPage.jsx';
 import OrphansPage from './pages/OrphansPage.jsx';
@@ -12,6 +13,19 @@ const AppContext = createContext(null);
 export const useApp = () => useContext(AppContext);
 
 export default function App() {
+  const { pathname } = useLocation();
+  // The iPhone camera page is a page of its own, without the app around it.
+  if (pathname.startsWith('/capture/')) {
+    return (
+      <Routes>
+        <Route path="/capture/:sessionId" element={<CapturePage />} />
+      </Routes>
+    );
+  }
+  return <Shop />;
+}
+
+function Shop() {
   const [stats, setStats] = useState(null);
   const [settings, setSettings] = useState(null);
   const [toast, setToast] = useState(null);
