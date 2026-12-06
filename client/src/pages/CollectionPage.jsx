@@ -45,7 +45,10 @@ export default function CollectionPage() {
       <section className="hero">
         <div>
           <h1>Our LEGO collection</h1>
-          <p className="muted">Every set we own, and which ones still need a piece or two.</p>
+          <p className="muted">
+            Every set we own, and which ones still need a piece or two. Plan the counting on the{' '}
+            <Link to="/board">board</Link>.
+          </p>
         </div>
         <button className="btn btn-primary btn-lg" onClick={() => setAdding(true)}>
           + Add a set
@@ -58,6 +61,16 @@ export default function CollectionPage() {
             <span className="stat-num">{stats.sets}</span>
             <span>sets</span>
           </div>
+          <Link to="/board" className="stat stat-todo">
+            <span className="stat-num">{stats.todo}</span>
+            <span>to count</span>
+          </Link>
+          {stats.counting > 0 && (
+            <Link to="/board" className="stat stat-counting">
+              <span className="stat-num">{stats.counting}</span>
+              <span>counting</span>
+            </Link>
+          )}
           <div className="stat stat-ok">
             <span className="stat-num">{stats.complete}</span>
             <span>complete</span>
@@ -90,13 +103,17 @@ export default function CollectionPage() {
         <div className="chips" role="tablist">
           {[
             ['all', 'All'],
+            ['todo', 'To count'],
+            ['counting', 'Counting'],
             ['complete', 'Complete'],
             ['missing', 'Missing pieces'],
-          ].map(([key, label]) => (
-            <button key={key} className={`chip ${status === key ? 'active' : ''}`} onClick={() => setStatus(key)}>
-              {label} <span className="chip-count">{count(key)}</span>
-            </button>
-          ))}
+          ]
+            .filter(([key]) => key === 'all' || key === status || count(key) > 0)
+            .map(([key, label]) => (
+              <button key={key} className={`chip ${status === key ? 'active' : ''}`} onClick={() => setStatus(key)}>
+                {label} <span className="chip-count">{count(key)}</span>
+              </button>
+            ))}
         </div>
         {owners.length > 0 && (
           <select value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="Owner">

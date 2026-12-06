@@ -9,8 +9,30 @@ export function openDb(file) {
   const db = new Database(file);
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
+  migrate(db);
   db.exec(SCHEMA);
   return db;
+}
+
+/** Brings databases created by older versions up to date (schema.sql describes the current shape). */
+function migrate(db) {
+  const columns = (table) => db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  const setCols = columns('sets');
+  if (setCols.length && !setCols.includes('stage')) {
+    // v1.1: counting workflow. Sets that already have missing pieces marked were
+    // being counted; everything else still has to be counted.
+    db.transaction(() => {
+      db.exec(`
+        ALTER TABLE sets ADD COLUMN stage TEXT NOT NULL DEFAULT 'todo' CHECK (stage IN ('todo', 'counting', 'done'));
+        ALTER TABLE sets ADD COLUMN board_pos REAL NOT NULL DEFAULT 0;
+        ALTER TABLE sets ADD COLUMN started_at TEXT;
+        ALTER TABLE sets ADD COLUMN done_at TEXT;
+        UPDATE sets SET board_pos = id;
+        UPDATE sets SET stage = 'counting', started_at = updated_at
+          WHERE EXISTS (SELECT 1 FROM set_parts p WHERE p.set_id = sets.id AND p.missing_qty > 0);
+      `);
+    })();
+  }
 }
 
 export function getSetting(db, key) {

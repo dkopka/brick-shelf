@@ -101,6 +101,8 @@ a.stat:hover { text-decoration: none; box-shadow: var(--shadow-lg); }
 .stat-ok .stat-num { color: var(--ok); }
 .stat-warn .stat-num { color: var(--warn); }
 .stat-good { background: var(--good-bg); color: var(--good); }
+.stat-todo .stat-num { color: #4b5468; }
+.stat-counting .stat-num { color: #1d4ed8; }
 
 /* ---------- product grid (store look) ---------- */
 .grid { display: grid; gap: 1.1rem; }
@@ -125,6 +127,8 @@ a.card:hover { text-decoration: none; box-shadow: var(--shadow-lg); transform: t
 .badge-complete { background: var(--ok-bg); color: var(--ok); }
 .badge-missing { background: var(--warn-bg); color: var(--warn); }
 .badge-good { background: var(--good-bg); color: var(--good); }
+.badge-todo { background: #eef0f4; color: #4b5468; }
+.badge-counting { background: #e0ecff; color: #1d4ed8; }
 
 /* ---------- set page ---------- */
 .product { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 2rem; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1.5rem; }
@@ -185,6 +189,51 @@ a.card:hover { text-decoration: none; box-shadow: var(--shadow-lg); transform: t
 .add-confirm > .brick-img { width: 72px; height: 72px; object-fit: contain; }
 .add-confirm label { display: grid; gap: 0.25rem; font-weight: 600; }
 
+/* ---------- set page: counting stage ---------- */
+.stage-control { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 1rem; }
+.segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #f5f6f8; }
+.segmented button { border: 0; background: none; padding: 0.4rem 0.8rem; font: inherit; font-size: 0.88rem; font-weight: 600; color: var(--muted); cursor: pointer; }
+.segmented button + button { border-left: 1px solid var(--line); }
+.segmented button.active { background: var(--navy); color: #fff; }
+.segmented button:not(.active):hover { background: #e8eaef; color: var(--ink); }
+
+/* ---------- board ---------- */
+.plan-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 2rem; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1.25rem 1.5rem; margin-bottom: 1.5rem; }
+.progress-label { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 0.35rem; }
+.progress { height: 14px; background: #eceff4; border-radius: 999px; overflow: hidden; margin-bottom: 0.9rem; }
+.progress > div { height: 100%; background: linear-gradient(90deg, #22c55e, #15803d); border-radius: 999px; transition: width 0.3s; }
+.progress-thin { height: 8px; }
+.progress-thin > div { background: #60a5fa; }
+.plan-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-weight: 600; }
+.plan-form input { width: 6.5rem; }
+.forecast { margin: 0.8rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.3rem; font-size: 0.93rem; }
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.board-col { background: #e8ebf1; border-radius: var(--radius); padding: 0.8rem; min-height: 220px; border: 2px dashed transparent; transition: border-color 0.15s, background 0.15s; }
+.board-col.drop-active { border-color: #93b4f5; background: #e2e9f7; }
+.board-col-head { display: flex; justify-content: space-between; align-items: baseline; padding: 0 0.2rem; }
+.board-col-head h2 { font-size: 1.05rem; margin: 0; }
+.col-counting .board-col-head h2 { color: #1d4ed8; }
+.col-done .board-col-head h2 { color: var(--ok); }
+.board-hint { margin: 0.15rem 0.2rem 0.7rem; }
+.board-cards { display: flex; flex-direction: column; gap: 0.5rem; }
+.board-card { display: flex; gap: 0.7rem; align-items: center; background: var(--card); border-radius: 11px; padding: 0.55rem 0.6rem; box-shadow: var(--shadow); cursor: grab; }
+.board-card:hover { box-shadow: var(--shadow-lg); }
+.board-card.dragging { opacity: 0.4; }
+.board-thumb { width: 64px; height: 48px; object-fit: contain; flex: none; }
+.board-card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; }
+.board-card-title { color: var(--ink); font-weight: 700; font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem; font-size: 0.8rem; color: var(--muted); }
+.board-card-meta .badge { font-size: 0.7rem; padding: 0.1rem 0.5rem; box-shadow: none; }
+.board-card-actions { display: flex; flex-direction: column; gap: 0.2rem; }
+.board-card-actions button { border: 1px solid var(--line); background: #fff; border-radius: 7px; width: 1.8rem; height: 1.6rem; cursor: pointer; color: var(--muted); font-size: 0.8rem; }
+.board-card-actions button:hover { color: var(--ink); border-color: #c5cbd6; }
+.board-card-actions .finish { color: var(--ok); font-weight: 800; }
+.week-divider { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; font-size: 0.8rem; color: var(--muted); padding: 0.45rem 0.2rem 0.1rem; border-top: 1px solid #cfd5df; margin-top: 0.3rem; }
+.board-cards > .week-divider:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+.week-divider strong { color: var(--ink); }
+.drop-line { height: 4px; border-radius: 4px; background: var(--primary); }
+.board-empty { text-align: center; color: var(--muted); font-size: 0.85rem; padding: 2rem 0.5rem; border: 2px dashed #cfd5df; border-radius: 11px; }
+
 /* ---------- notes, modal, misc ---------- */
 .note { border-radius: 10px; padding: 0.65rem 0.85rem; margin: 0.75rem 0; font-size: 0.92rem; }
 .note .row { margin-top: 0.6rem; }
@@ -207,11 +256,16 @@ a.card:hover { text-decoration: none; box-shadow: var(--shadow-lg); transform: t
 .toast-good { background: #facc15; color: #422006; }
 @keyframes pop { from { opacity: 0; transform: translate(-50%, 8px); } }
 
+@media (max-width: 1000px) {
+  .board { grid-template-columns: 1fr 1fr; }
+}
 @media (max-width: 760px) {
   .topbar-inner { flex-direction: column; align-items: flex-start; gap: 0.4rem; padding: 0.6rem 1rem; }
   .nav .nav-settings { margin-left: 0; }
   .page { padding: 1.25rem 1rem 3rem; }
   .product { grid-template-columns: 1fr; }
+  .plan-panel { grid-template-columns: 1fr; gap: 1rem; }
+  .board { grid-template-columns: 1fr; }
   .grid-sets { grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); }
   .grid-pieces { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }

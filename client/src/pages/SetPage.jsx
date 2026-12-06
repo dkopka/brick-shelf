@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
-import { BrickImage, ColorDot, ErrorNote, PieceIds, Spinner, StatusBadge, Stepper } from '../components/ui.jsx';
+import { BrickImage, ColorDot, ErrorNote, PieceIds, STAGE_LABELS, Spinner, StatusBadge, Stepper } from '../components/ui.jsx';
+import { formatDate } from '../plan.js';
 
 export default function SetPage() {
   const { id } = useParams();
@@ -80,6 +81,21 @@ export default function SetPage() {
               <span className="badge badge-good">★ {set.orphan_hits} may be in the orphan pile</span>
             )}
           </div>
+          <StageControl
+            set={set}
+            onChange={async (stage) => {
+              try {
+                await api.setStage(set.id, stage);
+                if (stage === 'done') {
+                  notify(set.missing_count ? `Counted — ${set.missing_count} piece${set.missing_count === 1 ? '' : 's'} missing` : 'Counted — complete! 🎉', 'good');
+                }
+              } catch (err) {
+                notify(err.message, 'error');
+              }
+              load();
+              refreshStats();
+            }}
+          />
           <dl className="facts">
             <dt>Theme</dt>
             <dd>{set.theme || '—'}</dd>
@@ -173,6 +189,36 @@ export default function SetPage() {
         </div>
       </section>
     </>
+  );
+}
+
+function StageControl({ set, onChange }) {
+  const next = { todo: ['counting', 'Start counting'], counting: ['done', 'Finish counting'] }[set.stage];
+  return (
+    <div className="stage-control">
+      <div className="segmented" role="group" aria-label="Counting stage">
+        {Object.entries(STAGE_LABELS).map(([stage, label]) => (
+          <button
+            key={stage}
+            className={set.stage === stage ? 'active' : ''}
+            aria-pressed={set.stage === stage}
+            onClick={() => set.stage !== stage && onChange(stage)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {next && (
+        <button className="btn btn-primary btn-sm" onClick={() => onChange(next[0])}>
+          {next[1]}
+        </button>
+      )}
+      <div className="small muted">
+        {set.stage === 'todo' && 'Not counted yet.'}
+        {set.started_at && <>Started {formatDate(set.started_at)}</>}
+        {set.done_at && <> · counted {formatDate(set.done_at)}</>}
+      </div>
+    </div>
   );
 }
 

@@ -23,7 +23,17 @@ export function BrickImage({ url, elementId, alt, className = '' }) {
   );
 }
 
+export const STAGE_LABELS = { todo: 'To count', counting: 'Counting', done: 'Counted' };
+
 export function StatusBadge({ set }) {
+  if (set.status === 'todo') return <span className="badge badge-todo">To count</span>;
+  if (set.status === 'counting') {
+    return (
+      <span className="badge badge-counting">
+        Counting{set.missing_count ? ` · ${set.missing_count} missing so far` : '…'}
+      </span>
+    );
+  }
   if (set.status === 'complete') return <span className="badge badge-complete">✓ Complete</span>;
   return (
     <span className="badge badge-missing">

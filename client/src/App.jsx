@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { NavLink, Route, Routes } from 'react-router';
 import { api } from './api.js';
+import BoardPage from './pages/BoardPage.jsx';
 import CollectionPage from './pages/CollectionPage.jsx';
 import MissingPage from './pages/MissingPage.jsx';
 import OrphansPage from './pages/OrphansPage.jsx';
@@ -46,6 +47,9 @@ export default function App() {
             <NavLink to="/" end>
               Our sets {stats ? <span className="pill">{stats.sets}</span> : null}
             </NavLink>
+            <NavLink to="/board">
+              Board {stats?.todo + stats?.counting > 0 ? <span className="pill">{stats.todo + stats.counting}</span> : null}
+            </NavLink>
             <NavLink to="/missing">
               Missing pieces {stats?.missingPieces ? <span className="pill pill-warn">{stats.missingPieces}</span> : null}
             </NavLink>
@@ -69,6 +73,7 @@ export default function App() {
       <main className="page">
         <Routes>
           <Route path="/" element={<CollectionPage />} />
+          <Route path="/board" element={<BoardPage />} />
           <Route path="/sets/:id" element={<SetPage />} />
           <Route path="/missing" element={<MissingPage />} />
           <Route path="/orphans" element={<OrphansPage />} />

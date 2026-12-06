@@ -2,9 +2,10 @@
 
 A small web app, run on your own computer, to keep track of the LEGO sets we own:
 
-- **Add a set by its number** (e.g. `42652`). The app fetches the set's name, picture and **complete parts list** with a picture of every piece.
+- **Add a set by its number** (e.g. `42652`). The app fetches the set's name, picture and **complete parts list** with a picture of every piece. New sets start as **To count**.
+- **Plan the counting on a board** with three columns: **To count → Counting → Counted**. Drag sets to put them in the order you want to count them in, and between columns as you go. Set a weekly goal (in sets or pieces) and the queue is split into weeks: *This week*, *Next week*, *Week of 14 Dec*… The board shows how far you are, your actual pace, and when you'll be done.
 - **Count a set and mark missing pieces.** For example: set 42652 is missing 1 of its 2 pieces `6312452`. Type the element ID printed in the instructions into *Mark missing* on the set's page, or use the − / + buttons on a piece.
-- **Browse the collection like an online shop.** Each set is a tile marked **✓ Complete** or **N missing pieces**. You can search, filter by status or owner, and sort.
+- **Browse the collection like an online shop.** Each set is a tile marked **To count**, **Counting**, or (once counted) **✓ Complete** / **N missing pieces**. You can search, filter by status or owner, and sort.
 - **Keep a list of orphan pieces**: loose pieces you found that don't belong to the set you're counting. While you count, type a number into the orphan page's search box to see straight away whether that piece is in the pile.
 - **Automatic matches.** When an orphan piece is the same piece a set is missing, both pages say so (★), and **Put one back** moves it into the set.
 - **A Missing pieces page** lists everything missing across all sets, which is handy for ordering replacements.
@@ -54,11 +55,22 @@ Copy `.env.example` to `.env` to change these:
 
 ## How to use it while counting
 
-1. Open the set and sort its pieces out. Pieces are grouped by colour.
+1. Pick the next set from the top of **To count** on the board and click **▶** (or drag it to *Counting*, or click **Start counting** on the set's page). Sort its pieces out; on the set's page pieces are grouped by colour.
 2. For each piece you can't find, type its **element ID**, the 6–7 digit number under each piece in the instruction booklet's parts list, into **Mark missing**. Typing it again marks one more missing. A design number such as `3001` also works; if it matches several colours, the app asks which one.
 3. Leftover pieces that aren't from this set go on the **Orphan pieces** page. **Find piece** identifies them by element ID or part number, and you can note where they're kept.
 4. If an orphan piece is something another set is missing, it's highlighted with ★. Click **Put one back** and the set's count is updated.
-5. If you later find a missing piece, lower its missing count with **−**. **Everything found** clears all missing counts for a set.
+5. When you've been through every piece, click **✓** on the board or **Finish counting** on the set's page. The set moves to *Counted* and shows **✓ Complete** or how many pieces are missing.
+6. If you later find a missing piece, lower its missing count with **−**. **Everything found** clears all missing counts for a set.
+
+Marking a piece missing on a set that's still *To count* moves it to *Counting* automatically.
+
+### The plan
+
+On the board, fill in **My plan: count N sets (or pieces) per week**. Pieces per week is the better measure if your sets vary a lot in size. The *To count* column is then split into weeks in board order, and the panel above shows:
+
+- this week's progress against the goal (sets counted since Monday count towards it);
+- the date everything will be counted if you stick to the plan;
+- your real pace over the last four weeks, and when you'll finish at that pace.
 
 Spare pieces, the extras that come in the bag, are listed separately. A missing spare doesn't make a set incomplete.
 
@@ -76,7 +88,8 @@ server/                 Express API (Node.js)
   routes/orphans.js     orphan pieces and "put one back"
   routes/catalog.js     piece lookup, image proxy, settings
 client/                 React frontend (Vite)
-  src/pages/            Collection, Set, Missing pieces, Orphan pieces, Settings
+  src/pages/            Collection, Board, Set, Missing pieces, Orphan pieces, Settings
+  src/plan.js           weekly plan, pace and finish-date maths for the board
   src/components/       shared UI pieces
 test/                   API tests against a fake Rebrickable server
 data/                   created on first run: brick-shelf.db + images/ (not in git)
@@ -86,10 +99,12 @@ data/                   created on first run: brick-shelf.db + images/ (not in g
 
 SQLite file `data/brick-shelf.db`:
 
-- **sets**: one row per set we own: set number, name, year, theme, piece count, picture, owner, notes. The same set can be added twice if you own two copies.
+- **sets**: one row per set we own: set number, name, year, theme, piece count, picture, owner, notes, and the counting stage (`todo`, `counting`, `done`) with its position on the board and when counting started and finished. The same set can be added twice if you own two copies.
 - **set_parts**: the set's inventory: part number, element ID, colour, quantity, spare flag, picture and **missing_qty**.
 - **orphans**: loose pieces: element ID and/or part number, colour, quantity, where they're kept.
-- **settings**: the API key, when it's entered in the app.
+- **settings**: the API key, when it's entered in the app, and the weekly plan.
+
+Databases from older versions are upgraded automatically on start: existing sets become *To count*, except sets that already have missing pieces marked, which become *Counting*.
 
 An orphan matches a missing piece when it has the same **element ID**, or the same **part number in the same colour**.
 
@@ -99,7 +114,9 @@ An orphan matches a missing piece when it has the same **element ID**, or the sa
 | --- | --- | --- |
 | GET | `/api/sets` | all sets with status and missing counts |
 | POST | `/api/sets` | `{ setNum, owner?, allowDuplicate? }`: fetch and add a set |
-| GET / PATCH / DELETE | `/api/sets/:id` | set with inventory / edit owner & notes / remove |
+| GET / PATCH / DELETE | `/api/sets/:id` | set with inventory / edit owner, notes or `stage` / remove |
+| PUT | `/api/board/:stage` | `{ ids }`: new order of a board column; moves the listed sets into it |
+| GET / PUT | `/api/plan` | `{ unit: 'sets' \| 'pieces', amount }` per week |
 | GET | `/api/sets/:id/find?q=` | find pieces of a set by element ID or part number |
 | POST | `/api/sets/:id/reset-missing` | mark everything found |
 | PATCH | `/api/set-parts/:id` | `{ missing_qty }` |
