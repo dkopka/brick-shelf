@@ -167,6 +167,7 @@ export default function BoardPage() {
       {adding && (
         <AddSetDialog
           owners={[...new Set(sets.map((s) => s.owner).filter(Boolean))]}
+          onAdded={load}
           onClose={() => setAdding(false)}
         />
       )}
