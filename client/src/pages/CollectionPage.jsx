@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
@@ -23,9 +23,10 @@ export default function CollectionPage() {
   const [owner, setOwner] = useState('');
   const [sort, setSort] = useState('recent');
 
+  const load = useCallback(() => api.sets().then(setSets, setError), []);
   useEffect(() => {
-    api.sets().then(setSets, setError);
-  }, []);
+    load();
+  }, [load]);
 
   const owners = useMemo(() => [...new Set((sets ?? []).map((s) => s.owner).filter(Boolean))].sort(), [sets]);
 
@@ -169,7 +170,7 @@ export default function CollectionPage() {
         ))}
       </section>
 
-      {adding && <AddSetDialog owners={owners} onClose={() => setAdding(false)} />}
+      {adding && <AddSetDialog owners={owners} onAdded={load} onClose={() => setAdding(false)} />}
     </>
   );
 }

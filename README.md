@@ -3,6 +3,7 @@
 A small web app, run on your own computer, to keep track of the LEGO sets we own:
 
 - **Add a set by its number** (e.g. `42652`). The app fetches the set's name, picture and **complete parts list** with a picture of every piece. New sets start as **To count**.
+- **Add many sets quickly**: in the *Add a set* dialog, press **Shift+Enter** (or click **Add next**) to add a set and type the next number straight away. Sets are fetched one after another in the background, and the dialog lists what was added. Plain **Enter** adds a single set and opens it.
 - **Plan the counting on a board** with three columns: **To count → Counting → Counted**. Drag sets to put them in the order you want to count them in, and between columns as you go. Set a weekly goal (in sets or pieces) and the queue is split into weeks: *This week*, *Next week*, *Week of 14 Dec*… The board shows how far you are, your actual pace, and when you'll be done.
 - **Count a set and mark missing pieces.** For example: set 42652 is missing 1 of its 2 pieces `6312452`. Type the element ID printed in the instructions into *Mark missing* on the set's page, or use the − / + buttons on a piece.
 - **Browse the collection like an online shop.** Each set is a tile marked **To count**, **Counting**, or (once counted) **✓ Complete** / **N missing pieces**. You can search, filter by status or owner, and sort.

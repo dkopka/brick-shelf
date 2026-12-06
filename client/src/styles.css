@@ -234,6 +234,23 @@ a.card:hover { text-decoration: none; box-shadow: var(--shadow-lg); transform: t
 .drop-line { height: 4px; border-radius: 4px; background: var(--primary); }
 .board-empty { text-align: center; color: var(--muted); font-size: 0.85rem; padding: 2rem 0.5rem; border: 2px dashed #cfd5df; border-radius: 11px; }
 
+/* ---------- add set: queue ---------- */
+kbd { font: inherit; font-size: 0.72rem; font-weight: 600; background: #eef0f4; border: 1px solid #d5d9e1; border-bottom-width: 2px; border-radius: 5px; padding: 0 0.3rem; color: var(--muted); }
+.btn kbd { margin-left: 0.25rem; }
+.keys-hint { margin: -0.25rem 0 0; text-align: right; }
+.add-queue { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: 0.8rem; }
+.add-queue-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.4rem; }
+.add-queue ul { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; display: grid; gap: 0.15rem; }
+.add-queue li { display: flex; align-items: center; gap: 0.5rem; font-size: 0.88rem; padding: 0.3rem 0.2rem; border-radius: 6px; }
+.add-queue .q-icon { width: 1.1rem; text-align: center; font-weight: 800; flex: none; }
+.add-queue .q-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.4rem; }
+.add-queue .q-actions { display: flex; gap: 0.3rem; flex: none; }
+.q-added .q-icon { color: var(--ok); }
+.q-error, .q-duplicate { background: var(--warn-bg); }
+.q-error .q-icon, .q-duplicate .q-icon { color: var(--warn); }
+.q-skipped { opacity: 0.55; }
+.spinner-sm { display: inline-block; width: 0.85rem; height: 0.85rem; border-width: 2px; vertical-align: middle; }
+
 /* ---------- notes, modal, misc ---------- */
 .note { border-radius: 10px; padding: 0.65rem 0.85rem; margin: 0.75rem 0; font-size: 0.92rem; }
 .note .row { margin-top: 0.6rem; }
