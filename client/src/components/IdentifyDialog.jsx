@@ -7,6 +7,11 @@ import { BrickImage, ColorDot, ErrorNote, Modal, PieceIds, Spinner, Stepper } fr
 
 const SESSION_KEY = 'captureSession';
 const HANDLED = { orphan: 'Added to orphans', set: 'Put back', skipped: 'Skipped' };
+const HANDLED_LONG = {
+  orphan: 'Added to the orphan pile.',
+  set: 'Put back into its set.',
+  skipped: 'Skipped.',
+};
 
 /**
  * Identify pieces from photos taken with the iPhone (via QR code) or chosen on
@@ -20,8 +25,11 @@ export default function IdentifyDialog({ onClose, onChanged }) {
   const [error, setError] = useState(null);
   const [uploading, setUploading] = useState(0);
   const [colors, setColors] = useState([]);
+  const [showDone, setShowDone] = useState(false);
   const fileInput = useRef(null);
   const seen = useRef(new Set());
+  // A finished photo stays on screen only if it was clicked in the list.
+  const pinned = useRef(null);
 
   useEffect(() => {
     api
@@ -38,13 +46,14 @@ export default function IdentifyDialog({ onClose, onChanged }) {
     try {
       const s = await api.capturePhotos(session.id);
       setPhotos(s.photos);
-      // Jump to a newly arrived photo when nothing is being worked on.
+      // Stay on the photo being worked on; otherwise go to the next one that
+      // still needs doing (newest arrivals first). Finished photos aren't shown.
       const fresh = s.photos.filter((p) => !seen.current.has(p.id));
       fresh.forEach((p) => seen.current.add(p.id));
       setSelected((cur) => {
         const current = s.photos.find((p) => p.id === cur);
-        if (current && !current.handled) return cur;
-        return (fresh.find((p) => !p.handled) ?? s.photos.find((p) => !p.handled) ?? current ?? s.photos[0])?.id ?? null;
+        if (current && (!current.handled || pinned.current === cur)) return cur;
+        return (fresh.find((p) => !p.handled) ?? oldestOpen(s.photos))?.id ?? null;
       });
     } catch (err) {
       if (err.status === 404) {
@@ -80,14 +89,36 @@ export default function IdentifyDialog({ onClose, onChanged }) {
   async function markHandled(photo, handled) {
     await api.markPhoto(session.id, photo.id, { handled });
     seen.current.add(photo.id);
-    setSelected(photos.find((p) => p.id !== photo.id && !p.handled && p.status !== 'failed')?.id ?? photo.id);
+    pinned.current = null;
+    // Move on to the next photo that still needs doing, or to "waiting".
+    setPhotos((list) => list.map((p) => (p.id === photo.id ? { ...p, handled } : p)));
+    setSelected(oldestOpen(photos.filter((p) => p.id !== photo.id))?.id ?? null);
     poll();
     refreshStats();
     onChanged?.();
   }
 
   const photo = photos.find((p) => p.id === selected);
-  const open = photos.filter((p) => !p.handled).length;
+  const openPhotos = photos.filter((p) => !p.handled);
+  const donePhotos = photos.filter((p) => p.handled);
+  const open = openPhotos.length;
+  const pick = (id) => {
+    pinned.current = id;
+    setSelected(id);
+  };
+  const item = (p) => (
+    <li key={p.id}>
+      <button className={`photo-item ${p.id === selected ? 'active' : ''} ${p.handled ? 'handled' : ''}`} onClick={() => pick(p.id)}>
+        <img src={p.image} alt="" />
+        <span>
+          {p.status === 'identifying' && <span className="spinner spinner-sm" />}
+          {p.status === 'failed' && <span className="missing-label">Failed</span>}
+          {p.status === 'identified' && <span className="photo-guess">{guessLabel(p.result)}</span>}
+          {p.handled && <span className="tiny">✓ {HANDLED[p.handled]}</span>}
+        </span>
+      </button>
+    </li>
+  );
 
   return (
     <Modal title="Identify pieces from photos" onClose={onClose} wide>
@@ -120,27 +151,20 @@ export default function IdentifyDialog({ onClose, onChanged }) {
                   e.target.value = '';
                 }}
               />
-              {photos.length > 0 && (
+              {open > 0 && (
                 <>
                   <div className="small muted">
-                    {photos.length} photo{photos.length === 1 ? '' : 's'}
-                    {open ? ` · ${open} to go` : ' · all done'}
+                    {open} photo{open === 1 ? '' : 's'} to go
                   </div>
-                  <ul className="photo-list">
-                    {photos.map((p) => (
-                      <li key={p.id}>
-                        <button className={`photo-item ${p.id === selected ? 'active' : ''} ${p.handled ? 'handled' : ''}`} onClick={() => setSelected(p.id)}>
-                          <img src={p.image} alt="" />
-                          <span>
-                            {p.status === 'identifying' && <span className="spinner spinner-sm" />}
-                            {p.status === 'failed' && <span className="missing-label">Failed</span>}
-                            {p.status === 'identified' && <span className="photo-guess">{guessLabel(p.result)}</span>}
-                            {p.handled && <span className="tiny">{HANDLED[p.handled]}</span>}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+                  <ul className="photo-list">{openPhotos.map(item)}</ul>
+                </>
+              )}
+              {donePhotos.length > 0 && (
+                <>
+                  <button className="link small" onClick={() => setShowDone((v) => !v)}>
+                    {showDone ? '▾' : '▸'} Done ({donePhotos.length})
+                  </button>
+                  {showDone && <ul className="photo-list photo-list-done">{donePhotos.map(item)}</ul>}
                 </>
               )}
             </aside>
@@ -148,7 +172,7 @@ export default function IdentifyDialog({ onClose, onChanged }) {
             <section className="identify-main">
               {!photo ? (
                 <div className="identify-empty">
-                  <h3>Waiting for a photo…</h3>
+                  <h3>{donePhotos.length ? 'All done ✓ Ready for the next piece' : 'Waiting for a photo…'}</h3>
                   <p className="muted">
                     Take a photo with your iPhone, or drop a photo here. One piece per photo, close up, on a plain background.
                   </p>
@@ -168,6 +192,11 @@ export default function IdentifyDialog({ onClose, onChanged }) {
       </div>
     </Modal>
   );
+}
+
+/** The photo that has waited longest and still needs doing. */
+function oldestOpen(photos) {
+  return photos.filter((p) => !p.handled).at(-1) ?? null;
 }
 
 function PhonePanel({ session, compact }) {
@@ -226,6 +255,8 @@ function PhotoResult({ photo, colors, onRetry, onHandled }) {
   const [quantity, setQuantity] = useState(1);
   const [location, setLocation] = useState(() => localStorage.getItem('orphanLocation') || '');
   const [busy, setBusy] = useState(false);
+  const [redo, setRedo] = useState(false);
+  const finished = Boolean(photo.handled) && !redo;
 
   useEffect(() => {
     if (!matchId && result?.matches?.[0]) setMatchId(result.matches[0].id);
@@ -270,6 +301,7 @@ function PhotoResult({ photo, colors, onRetry, onHandled }) {
   const match = result?.matches?.find((m) => m.id === matchId);
 
   async function addToOrphans() {
+    if (busy) return;
     setBusy(true);
     try {
       localStorage.setItem('orphanLocation', location);
@@ -290,6 +322,7 @@ function PhotoResult({ photo, colors, onRetry, onHandled }) {
   }
 
   async function giveBack(n) {
+    if (busy) return;
     setBusy(true);
     try {
       const put = Math.min(quantity, n.missing_qty);
@@ -321,8 +354,16 @@ function PhotoResult({ photo, colors, onRetry, onHandled }) {
       </div>
 
       <div className="photo-answer">
-        {photo.status === 'identifying' && <Spinner label="Identifying the piece…" />}
-        {photo.status === 'failed' && (
+        {finished && (
+          <div className="note note-good">
+            ✓ {HANDLED_LONG[photo.handled]}{' '}
+            <button className="link small" onClick={() => setRedo(true)}>
+              Do something else with it
+            </button>
+          </div>
+        )}
+        {!finished && photo.status === 'identifying' && <Spinner label="Identifying the piece…" />}
+        {!finished && photo.status === 'failed' && (
           <div className="note note-error">
             Couldn’t identify this photo: {photo.error}{' '}
             <button className="btn btn-sm" onClick={onRetry}>
@@ -330,11 +371,11 @@ function PhotoResult({ photo, colors, onRetry, onHandled }) {
             </button>
           </div>
         )}
-        {photo.status === 'identified' && !result.matches.length && (
+        {!finished && photo.status === 'identified' && !result.matches.length && (
           <div className="note note-warn">No LEGO piece recognised. Try a closer photo on a plain background.</div>
         )}
 
-        {photo.status === 'identified' && result.matches.length > 0 && (
+        {!finished && photo.status === 'identified' && result.matches.length > 0 && (
           <>
             <h3>What is it?</h3>
             {result.matches[0].score < 0.5 && (
