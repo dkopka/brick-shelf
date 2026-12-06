@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { ORPHAN_MATCHES_PART } from '../db.js';
+import { ORPHAN_MATCHES_PART, getSetting, setSetting } from '../db.js';
 import { HttpError, intParam, optText } from '../http.js';
 import { normalizeSetNum } from '../rebrickable.js';
 
@@ -14,9 +14,24 @@ const SET_SUMMARY_SQL = `
   LEFT JOIN set_parts p ON p.set_id = s.id
 `;
 
+export const STAGES = ['todo', 'counting', 'done'];
+
+/**
+ * todo / counting: not counted yet or counting in progress.
+ * complete / missing: counted ('done'), with or without missing pieces.
+ */
 function withStatus(row) {
-  return row && { ...row, status: row.missing_count > 0 ? 'missing' : 'complete' };
+  if (!row) return row;
+  const status = row.stage !== 'done' ? row.stage : row.missing_count > 0 ? 'missing' : 'complete';
+  return { ...row, status };
 }
+
+/** Timestamps follow the stage: started when counting begins, done when finished. */
+const STAGE_SQL = `
+  stage = @stage,
+  started_at = CASE WHEN @stage = 'todo' THEN NULL ELSE COALESCE(started_at, datetime('now')) END,
+  done_at    = CASE WHEN @stage = 'done' THEN COALESCE(done_at, datetime('now')) ELSE NULL END,
+  updated_at = datetime('now')`;
 
 export function setsRouter({ db, catalog, images }) {
   const r = Router();
@@ -49,9 +64,11 @@ export function setsRouter({ db, catalog, images }) {
     const found = await catalog.getSetWithInventory(setNum);
     if (!found) throw new HttpError(404, `Set ${setNum} was not found on Rebrickable`);
 
+    // New sets go to the end of the "to count" queue.
     const insertSet = db.prepare(`
-      INSERT INTO sets (set_num, name, year, theme, num_parts, image_url, rebrickable_url, owner)
-      VALUES (@set_num, @name, @year, @theme, @num_parts, @image_url, @rebrickable_url, @owner)`);
+      INSERT INTO sets (set_num, name, year, theme, num_parts, image_url, rebrickable_url, owner, stage, board_pos)
+      VALUES (@set_num, @name, @year, @theme, @num_parts, @image_url, @rebrickable_url, @owner, 'todo',
+              (SELECT COALESCE(MAX(board_pos), 0) + 1 FROM sets WHERE stage = 'todo'))`);
     const insertPart = db.prepare(`
       INSERT INTO set_parts (set_id, part_num, part_name, color_id, color_name, color_rgb, element_id, quantity, is_spare, image_url)
       VALUES (@set_id, @part_num, @part_name, @color_id, @color_name, @color_rgb, @element_id, @quantity, @is_spare, @image_url)`);
@@ -84,6 +101,15 @@ export function setsRouter({ db, catalog, images }) {
   r.patch('/sets/:id', (req, res) => {
     const set = mustGetSet(req.params.id);
     const body = req.body ?? {};
+    if ('stage' in body && body.stage !== set.stage) {
+      if (!STAGES.includes(body.stage)) throw new HttpError(400, `stage must be one of ${STAGES.join(', ')}`);
+      // Moving to another column puts the set at the end of it.
+      db.prepare(
+        `UPDATE sets SET ${STAGE_SQL},
+           board_pos = (SELECT COALESCE(MAX(board_pos), 0) + 1 FROM sets WHERE stage = @stage)
+         WHERE id = @id`,
+      ).run({ stage: body.stage, id: set.id });
+    }
     db.prepare(
       `UPDATE sets SET owner = ?, notes = ?, updated_at = datetime('now') WHERE id = ?`,
     ).run(
@@ -140,6 +166,14 @@ export function setsRouter({ db, catalog, images }) {
     }
     db.prepare('UPDATE set_parts SET missing_qty = ? WHERE id = ?').run(missing, id);
     db.prepare(`UPDATE sets SET updated_at = datetime('now') WHERE id = ?`).run(part.set_id);
+    // Marking a piece missing on a set that wasn't started means counting has begun.
+    if (missing > 0) {
+      db.prepare(
+        `UPDATE sets SET ${STAGE_SQL},
+           board_pos = (SELECT COALESCE(MAX(board_pos), 0) + 1 FROM sets WHERE stage = 'counting')
+         WHERE id = @id AND stage = 'todo'`,
+      ).run({ stage: 'counting', id: part.set_id });
+    }
     res.json(db.prepare('SELECT * FROM set_parts WHERE id = ?').get(id));
   });
 
@@ -158,13 +192,48 @@ export function setsRouter({ db, catalog, images }) {
     res.json(rows);
   });
 
+  // Board: the full new order of one column (and moves the listed sets into it).
+  r.put('/board/:stage', (req, res) => {
+    const stage = req.params.stage;
+    if (!STAGES.includes(stage)) throw new HttpError(400, `stage must be one of ${STAGES.join(', ')}`);
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map((id) => intParam(id, 'set id')) : null;
+    if (!ids) throw new HttpError(400, 'ids must be a list of set ids');
+    const move = db.prepare(`UPDATE sets SET ${STAGE_SQL} WHERE id = @id AND stage <> @stage`);
+    const order = db.prepare('UPDATE sets SET board_pos = ? WHERE id = ?');
+    db.transaction(() => {
+      ids.forEach((id, i) => {
+        move.run({ stage, id });
+        order.run(i + 1, id);
+      });
+    })();
+    res.json(db.prepare(`${SET_SUMMARY_SQL} WHERE s.stage = ? GROUP BY s.id ORDER BY s.board_pos`).all(stage).map(withStatus));
+  });
+
+  // The counting plan: how much to count per week.
+  const readPlan = () => ({
+    unit: getSetting(db, 'plan_unit') === 'pieces' ? 'pieces' : 'sets',
+    amount: Number(getSetting(db, 'plan_amount')) || null,
+  });
+  r.get('/plan', (req, res) => res.json(readPlan()));
+  r.put('/plan', (req, res) => {
+    const unit = req.body?.unit === 'pieces' ? 'pieces' : 'sets';
+    const amount = req.body?.amount == null || req.body.amount === '' ? null : intParam(req.body.amount, 'amount');
+    if (amount !== null && (amount < 1 || amount > 1_000_000)) throw new HttpError(400, 'amount must be at least 1');
+    setSetting(db, 'plan_unit', unit);
+    setSetting(db, 'plan_amount', amount === null ? null : String(amount));
+    res.json(readPlan());
+  });
+
   r.get('/stats', (req, res) => {
-    const sets = db.prepare(`${SET_SUMMARY_SQL} GROUP BY s.id`).all();
+    const sets = db.prepare(`${SET_SUMMARY_SQL} GROUP BY s.id`).all().map(withStatus);
     const orphans = db.prepare('SELECT COUNT(*) AS kinds, COALESCE(SUM(quantity), 0) AS pieces FROM orphans').get();
+    const by = (status) => sets.filter((s) => s.status === status).length;
     res.json({
       sets: sets.length,
-      complete: sets.filter((s) => s.missing_count === 0).length,
-      withMissing: sets.filter((s) => s.missing_count > 0).length,
+      todo: by('todo'),
+      counting: by('counting'),
+      complete: by('complete'),
+      withMissing: by('missing'),
       missingPieces: sets.reduce((n, s) => n + s.missing_count, 0),
       orphanHits: sets.reduce((n, s) => n + s.orphan_hits, 0),
       orphanKinds: orphans.kinds,

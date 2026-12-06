@@ -60,7 +60,8 @@ test('a set is added by number with its whole inventory', async () => {
   assert.equal(r.body.set_num, '42652-1');
   assert.equal(r.body.theme, 'Friends');
   assert.equal(r.body.owner, 'Emma');
-  assert.equal(r.body.status, 'complete');
+  assert.equal(r.body.stage, 'todo', 'new sets still have to be counted');
+  assert.equal(r.body.status, 'todo');
   setId = r.body.id;
 
   const detail = (await call('GET', `/sets/${setId}`)).body;
@@ -86,8 +87,13 @@ test('set 42652 misses one of two pieces 6312452', async () => {
   assert.equal(r.body.missing_qty, 1);
 
   const set = (await call('GET', '/sets')).body.find((s) => s.id === setId);
-  assert.equal(set.status, 'missing');
+  assert.equal(set.status, 'counting', 'marking a piece missing starts counting');
+  assert.ok(set.started_at);
   assert.equal(set.missing_count, 1);
+
+  const done = (await call('PATCH', `/sets/${setId}`, { stage: 'done' })).body;
+  assert.equal(done.status, 'missing', 'counted, with a piece missing');
+  assert.ok(done.done_at);
 
   const missing = (await call('GET', '/missing')).body;
   assert.equal(missing.length, 1);
@@ -135,7 +141,7 @@ test('orphan pieces are matched to sets that miss them and can be given back', a
   const used = await call('POST', `/orphans/${orphanId}/use`, { setPartId: pinkTile.id, quantity: 5 });
   assert.deepEqual(used.body, { moved: 1, setId, orphanLeft: 2 });
   const after = (await call('GET', '/sets')).body.find((s) => s.id === setId);
-  assert.equal(after.status, 'complete');
+  assert.equal(after.status, 'complete', 'counted and nothing missing any more');
   assert.equal((await call('GET', '/orphans')).body[0].quantity, 2);
 });
 
@@ -157,6 +163,37 @@ test('orphan quantity can be edited and removing the last one deletes it', async
   const r = await call('PATCH', `/orphans/${orphanId}`, { quantity: 0 });
   assert.equal(r.body.deleted, true);
   assert.equal((await call('GET', '/orphans')).body.length, 0);
+});
+
+test('the board orders sets and moves them between columns', async () => {
+  const a = (await call('POST', '/sets', { setNum: '42652', allowDuplicate: true })).body;
+  const b = (await call('POST', '/sets', { setNum: '42652', allowDuplicate: true })).body;
+  assert.ok(b.board_pos > a.board_pos, 'new sets go to the end of the queue');
+
+  // Put b first in the queue.
+  let col = (await call('PUT', '/board/todo', { ids: [b.id, a.id] })).body;
+  assert.deepEqual(col.map((s) => s.id), [b.id, a.id]);
+
+  // Drag b into "counting", then back to "todo": timestamps follow.
+  col = (await call('PUT', '/board/counting', { ids: [b.id] })).body;
+  assert.equal(col[0].stage, 'counting');
+  assert.ok(col[0].started_at);
+  col = (await call('PUT', '/board/todo', { ids: [a.id, b.id] })).body;
+  assert.equal(col.find((s) => s.id === b.id).started_at, null);
+
+  assert.equal((await call('PUT', '/board/nope', { ids: [] })).status, 400);
+  assert.equal((await call('PATCH', `/sets/${a.id}`, { stage: 'nope' })).status, 400);
+
+  const stats = (await call('GET', '/stats')).body;
+  assert.equal(stats.todo, 2);
+  await call('DELETE', `/sets/${a.id}`);
+  await call('DELETE', `/sets/${b.id}`);
+});
+
+test('the weekly plan is stored', async () => {
+  assert.deepEqual((await call('GET', '/plan')).body, { unit: 'sets', amount: null });
+  assert.deepEqual((await call('PUT', '/plan', { unit: 'pieces', amount: 1500 })).body, { unit: 'pieces', amount: 1500 });
+  assert.equal((await call('PUT', '/plan', { unit: 'sets', amount: 0 })).status, 400);
 });
 
 test('stats summarise the collection; deleting a set removes its inventory', async () => {

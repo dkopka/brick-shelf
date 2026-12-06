@@ -18,10 +18,16 @@ CREATE TABLE IF NOT EXISTS sets (
   rebrickable_url TEXT,
   owner           TEXT,                      -- free text, e.g. "Dad", "Emma", "Shared"
   notes           TEXT,
+  -- Counting workflow: 'todo' (not counted yet) -> 'counting' -> 'done'.
+  stage           TEXT    NOT NULL DEFAULT 'todo' CHECK (stage IN ('todo', 'counting', 'done')),
+  board_pos       REAL    NOT NULL DEFAULT 0,  -- order within its board column (the plan)
+  started_at      TEXT,                        -- when counting started
+  done_at         TEXT,                        -- when counting was finished
   created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
   updated_at      TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_sets_set_num ON sets(set_num);
+CREATE INDEX IF NOT EXISTS idx_sets_stage   ON sets(stage, board_pos);
 
 -- The inventory of a set, copied from the catalog when the set is added.
 -- missing_qty is what we found missing while counting.
