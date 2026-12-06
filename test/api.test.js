@@ -1,0 +1,168 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { createApp } from '../server/app.js';
+import { openDb } from '../server/db.js';
+import { normalizeSetNum } from '../server/rebrickable.js';
+import { startFakeRebrickable } from './fake-rebrickable.js';
+
+let fake, server, base, db;
+
+before(async () => {
+  fake = await startFakeRebrickable();
+  db = openDb(':memory:');
+  const images = { prefetch() {}, get: async () => Promise.reject(new Error('no images in tests')) };
+  const app = createApp({ db, images, rebrickableBase: fake.baseUrl, minIntervalMs: 0 });
+  server = app.listen(0, '127.0.0.1');
+  await new Promise((r) => server.on('listening', r));
+  base = `http://127.0.0.1:${server.address().port}/api`;
+});
+
+after(() => {
+  server.close();
+  fake.close();
+});
+
+async function call(method, path, body) {
+  const res = await fetch(base + path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  return { status: res.status, body: text ? JSON.parse(text) : null };
+}
+
+test('set numbers are normalised', () => {
+  assert.equal(normalizeSetNum(' 42652 '), '42652-1');
+  assert.equal(normalizeSetNum('42652-2'), '42652-2');
+  assert.equal(normalizeSetNum('FIG-001234'), 'fig-001234');
+});
+
+test('adding a set without an API key explains what to do', async () => {
+  const r = await call('POST', '/sets', { setNum: '42652' });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.code, 'NO_API_KEY');
+});
+
+test('API key can be saved and tested', async () => {
+  assert.equal((await call('PUT', '/settings', { apiKey: 'bad key!' })).status, 400);
+  const r = await call('PUT', '/settings', { apiKey: 'testkey1234567890' });
+  assert.equal(r.body.hasApiKey, true);
+  assert.equal(r.body.source, 'settings');
+  assert.equal((await call('POST', '/settings/test')).body.ok, true);
+});
+
+let setId, pinkTile;
+
+test('a set is added by number with its whole inventory', async () => {
+  const r = await call('POST', '/sets', { setNum: '42652', owner: 'Emma' });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.set_num, '42652-1');
+  assert.equal(r.body.theme, 'Friends');
+  assert.equal(r.body.owner, 'Emma');
+  assert.equal(r.body.status, 'complete');
+  setId = r.body.id;
+
+  const detail = (await call('GET', `/sets/${setId}`)).body;
+  assert.equal(detail.parts.length, 5, 'both pages of the inventory are stored');
+  pinkTile = detail.parts.find((p) => p.element_id === '6312452' && !p.is_spare);
+  assert.equal(pinkTile.quantity, 2);
+  assert.match(pinkTile.image_url, /^https:\/\/cdn\.rebrickable\.com\//);
+});
+
+test('unknown sets and duplicates are reported', async () => {
+  assert.equal((await call('POST', '/sets', { setNum: '99999' })).status, 404);
+  const dup = await call('POST', '/sets', { setNum: '42652' });
+  assert.equal(dup.status, 409);
+  assert.equal(dup.body.code, 'DUPLICATE');
+});
+
+test('set 42652 misses one of two pieces 6312452', async () => {
+  const found = (await call('GET', `/sets/${setId}/find?q=6312452`)).body;
+  assert.equal(found.length, 2, 'the normal piece and the spare');
+
+  assert.equal((await call('PATCH', `/set-parts/${pinkTile.id}`, { missing_qty: 3 })).status, 400);
+  const r = await call('PATCH', `/set-parts/${pinkTile.id}`, { missing_qty: 1 });
+  assert.equal(r.body.missing_qty, 1);
+
+  const set = (await call('GET', '/sets')).body.find((s) => s.id === setId);
+  assert.equal(set.status, 'missing');
+  assert.equal(set.missing_count, 1);
+
+  const missing = (await call('GET', '/missing')).body;
+  assert.equal(missing.length, 1);
+  assert.equal(missing[0].element_id, '6312452');
+  assert.equal(missing[0].set_num, '42652-1');
+});
+
+test('a missing spare does not make the set incomplete', async () => {
+  const detail = (await call('GET', `/sets/${setId}`)).body;
+  const spare = detail.parts.find((p) => p.is_spare);
+  await call('PATCH', `/set-parts/${spare.id}`, { missing_qty: 1 });
+  const set = (await call('GET', '/sets')).body.find((s) => s.id === setId);
+  assert.equal(set.missing_count, 1);
+  await call('PATCH', `/set-parts/${spare.id}`, { missing_qty: 0 });
+});
+
+test('another element ID for the same piece is resolved through the catalogue', async () => {
+  const found = (await call('GET', `/sets/${setId}/find?q=4211393`)).body;
+  assert.equal(found.length, 1);
+  assert.equal(found[0].part_num, '3023');
+});
+
+let orphanId;
+
+test('orphan pieces are matched to sets that miss them and can be given back', async () => {
+  const look = (await call('GET', '/catalog/lookup?q=6312452')).body;
+  assert.equal(look.candidates[0].source, 'collection');
+  assert.equal(look.candidates[0].color_name, 'Bright Pink');
+
+  const o = await call('POST', '/orphans', { ...look.candidates[0], quantity: 2, location: 'Shoe box' });
+  assert.equal(o.status, 201);
+  orphanId = o.body.id;
+  assert.equal(o.body.needed_by.length, 1);
+  assert.equal(o.body.needed_by[0].set_num, '42652-1');
+
+  const again = await call('POST', '/orphans', { element_id: '6312452', quantity: 1, location: 'Shoe box' });
+  assert.equal(again.body.merged, true);
+  assert.equal(again.body.quantity, 3);
+
+  const set = (await call('GET', '/sets')).body.find((s) => s.id === setId);
+  assert.equal(set.orphan_hits, 1);
+  const detail = (await call('GET', `/sets/${setId}`)).body;
+  assert.equal(detail.parts.find((p) => p.id === pinkTile.id).orphan_qty, 3);
+
+  const used = await call('POST', `/orphans/${orphanId}/use`, { setPartId: pinkTile.id, quantity: 5 });
+  assert.deepEqual(used.body, { moved: 1, setId, orphanLeft: 2 });
+  const after = (await call('GET', '/sets')).body.find((s) => s.id === setId);
+  assert.equal(after.status, 'complete');
+  assert.equal((await call('GET', '/orphans')).body[0].quantity, 2);
+});
+
+test('orphans cannot be given to a set for a different piece', async () => {
+  const detail = (await call('GET', `/sets/${setId}`)).body;
+  const brick = detail.parts.find((p) => p.part_num === '3001');
+  await call('PATCH', `/set-parts/${brick.id}`, { missing_qty: 1 });
+  const r = await call('POST', `/orphans/${orphanId}/use`, { setPartId: brick.id });
+  assert.equal(r.status, 400);
+});
+
+test('part numbers are looked up with all their colours', async () => {
+  const look = (await call('GET', '/catalog/lookup?q=3001')).body;
+  const names = look.candidates.map((c) => c.color_name);
+  assert.deepEqual(names, ['White', 'Red', 'Blue']);
+});
+
+test('orphan quantity can be edited and removing the last one deletes it', async () => {
+  const r = await call('PATCH', `/orphans/${orphanId}`, { quantity: 0 });
+  assert.equal(r.body.deleted, true);
+  assert.equal((await call('GET', '/orphans')).body.length, 0);
+});
+
+test('stats summarise the collection; deleting a set removes its inventory', async () => {
+  const stats = (await call('GET', '/stats')).body;
+  assert.equal(stats.sets, 1);
+  assert.equal(stats.withMissing, 1);
+  assert.equal((await call('DELETE', `/sets/${setId}`)).status, 204);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM set_parts').get().n, 0);
+});

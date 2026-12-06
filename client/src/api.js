@@ -1,0 +1,53 @@
+async function request(method, path, body) {
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+  if (!res.ok) {
+    const err = new Error(data?.error || `Request failed (${res.status})`);
+    err.status = res.status;
+    err.code = data?.code;
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+export const api = {
+  stats: () => request('GET', '/stats'),
+  sets: () => request('GET', '/sets'),
+  set: (id) => request('GET', `/sets/${id}`),
+  addSet: (body) => request('POST', '/sets', body),
+  updateSet: (id, body) => request('PATCH', `/sets/${id}`, body),
+  deleteSet: (id) => request('DELETE', `/sets/${id}`),
+  resetMissing: (id) => request('POST', `/sets/${id}/reset-missing`),
+  findInSet: (id, q) => request('GET', `/sets/${id}/find?q=${encodeURIComponent(q)}`),
+  setMissing: (partId, missing_qty) => request('PATCH', `/set-parts/${partId}`, { missing_qty }),
+  missing: () => request('GET', '/missing'),
+  orphans: () => request('GET', '/orphans'),
+  addOrphan: (body) => request('POST', '/orphans', body),
+  updateOrphan: (id, body) => request('PATCH', `/orphans/${id}`, body),
+  deleteOrphan: (id) => request('DELETE', `/orphans/${id}`),
+  useOrphan: (id, setPartId, quantity = 1) => request('POST', `/orphans/${id}/use`, { setPartId, quantity }),
+  lookup: (q) => request('GET', `/catalog/lookup?q=${encodeURIComponent(q)}`),
+  settings: () => request('GET', '/settings'),
+  saveSettings: (body) => request('PUT', '/settings', body),
+  testSettings: () => request('POST', '/settings/test'),
+};
+
+/** Pictures go through our server, which downloads them once and keeps them on disk. */
+export function imageSrc(url) {
+  return url ? `/api/img?u=${encodeURIComponent(url)}` : null;
+}
+
+export function legoElementImage(elementId) {
+  return elementId ? `https://www.lego.com/cdn/product-assets/element.img.lod5photo.192x192/${elementId}.jpg` : null;
+}
