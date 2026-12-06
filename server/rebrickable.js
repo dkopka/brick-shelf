@@ -28,6 +28,9 @@ export function createRebrickable({ baseUrl, getApiKey, minIntervalMs = 1100, fe
   const origin = new URL(baseUrl).origin;
   let chain = Promise.resolve();
   let last = 0;
+  // Catalogue data (parts, colours, elements) hardly changes: remember answers for a day.
+  const cache = new Map();
+  const CACHE_MS = 24 * 60 * 60 * 1000;
 
   // Rebrickable allows roughly one request per second; serialise our calls.
   function throttled(fn) {
@@ -41,7 +44,7 @@ export function createRebrickable({ baseUrl, getApiKey, minIntervalMs = 1100, fe
     return run;
   }
 
-  async function get(pathOrUrl, params = {}) {
+  async function get(pathOrUrl, params = {}, { cached = false } = {}) {
     const key = getApiKey();
     if (!key) {
       throw new CatalogError(
@@ -53,6 +56,8 @@ export function createRebrickable({ baseUrl, getApiKey, minIntervalMs = 1100, fe
     const url = /^https?:/.test(pathOrUrl) ? new URL(pathOrUrl) : new URL(baseUrl + pathOrUrl);
     if (url.origin !== origin) throw new CatalogError(`Refusing to call unexpected host ${url.host}`);
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
+    const hit = cached && cache.get(url.href);
+    if (hit && Date.now() - hit.at < CACHE_MS) return hit.data;
 
     for (let attempt = 0; ; attempt++) {
       let res;
@@ -68,27 +73,45 @@ export function createRebrickable({ baseUrl, getApiKey, minIntervalMs = 1100, fe
         await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1500 * (attempt + 1));
         continue;
       }
-      if (res.status === 404) return null;
+      if (res.status === 404) {
+        if (cached) cache.set(url.href, { at: Date.now(), data: null });
+        return null;
+      }
       if (res.status === 401 || res.status === 403) {
         throw new CatalogError('Rebrickable rejected the API key. Check it on the Settings page.', 401, 'BAD_API_KEY');
       }
       if (!res.ok) throw new CatalogError(`Rebrickable answered with HTTP ${res.status}`);
-      return res.json();
+      const data = await res.json();
+      if (cached) cache.set(url.href, { at: Date.now(), data });
+      return data;
     }
   }
 
-  async function getAllPages(path, params) {
+  async function getAllPages(path, params, opts) {
     const results = [];
-    let page = await get(path, { page_size: 1000, ...params });
+    let page = await get(path, { page_size: 1000, ...params }, opts);
     while (page) {
       results.push(...(page.results || []));
-      page = page.next ? await get(page.next) : null;
+      page = page.next ? await get(page.next, {}, opts) : null;
     }
     return results;
   }
 
+  /** Every LEGO colour, with the BrickLink colour ids that correspond to it. */
+  async function getColors() {
+    const rows = await getAllPages('/lego/colors/', {}, { cached: true });
+    return rows.map((c) => ({
+      id: c.id,
+      name: c.name,
+      rgb: c.rgb ?? null,
+      is_trans: Boolean(c.is_trans),
+      bricklink_ids: (c.external_ids?.BrickLink?.ext_ids ?? []).map(String),
+    }));
+  }
+
   return {
     hasKey: () => Boolean(getApiKey()),
+    getColors,
 
     async testKey() {
       await get('/lego/colors/', { page_size: 1 });
@@ -149,7 +172,7 @@ export function createRebrickable({ baseUrl, getApiKey, minIntervalMs = 1100, fe
 
     /** Look up a LEGO element ID (e.g. "6312452"). */
     async getElement(elementId) {
-      const e = await get(`/lego/elements/${encodeURIComponent(elementId)}/`);
+      const e = await get(`/lego/elements/${encodeURIComponent(elementId)}/`, {}, { cached: true });
       if (!e?.part) return null;
       return {
         element_id: String(e.element_id ?? elementId),
@@ -164,16 +187,25 @@ export function createRebrickable({ baseUrl, getApiKey, minIntervalMs = 1100, fe
 
     /** Look up a design number (e.g. "3001") and every colour it exists in. */
     async getPartWithColors(partNum) {
-      const p = await get(`/lego/parts/${encodeURIComponent(partNum)}/`);
+      let p = await get(`/lego/parts/${encodeURIComponent(partNum)}/`, {}, { cached: true });
+      if (!p) {
+        // Photo recognition gives BrickLink numbers; a few differ from Rebrickable's.
+        const found = await get('/lego/parts/', { bricklink_id: partNum, page_size: 1 }, { cached: true }).catch(() => null);
+        p = found?.results?.[0] ?? null;
+      }
       if (!p) return null;
-      const colors = await getAllPages(`/lego/parts/${encodeURIComponent(p.part_num)}/colors/`).catch(() => []);
+      const [colors, palette] = await Promise.all([
+        getAllPages(`/lego/parts/${encodeURIComponent(p.part_num)}/colors/`, {}, { cached: true }).catch(() => []),
+        getColors().catch(() => []),
+      ]);
+      const rgbOf = new Map(palette.map((c) => [c.id, c.rgb]));
       const variants = colors.map((c) => ({
         element_id: c.elements?.length ? String(c.elements[0]) : null,
         part_num: p.part_num,
         part_name: p.name ?? null,
         color_id: c.color_id ?? null,
         color_name: c.color_name ?? null,
-        color_rgb: null,
+        color_rgb: rgbOf.get(c.color_id) ?? null,
         image_url: c.part_img_url || p.part_img_url || null,
         num_sets: c.num_sets ?? null,
       }));

@@ -52,6 +52,24 @@ export function catalogRouter({ db, catalog, images, envApiKey }) {
       seen.add(key);
       candidates.push(c);
     }
+    // Which sets are missing each candidate, and how many are already in the orphan pile.
+    const neededStmt = db.prepare(
+      `SELECT p.id AS set_part_id, p.missing_qty, p.quantity, p.is_spare, s.id AS set_id, s.set_num, s.name AS set_name
+       FROM set_parts p JOIN sets s ON s.id = p.set_id
+       WHERE p.missing_qty > 0
+         AND ((@element_id IS NOT NULL AND p.element_id = @element_id) OR (p.part_num = @part_num AND p.color_id IS @color_id))
+       ORDER BY s.name COLLATE NOCASE`,
+    );
+    const orphanStmt = db.prepare(
+      `SELECT COALESCE(SUM(quantity), 0) AS n FROM orphans
+       WHERE (@element_id IS NOT NULL AND element_id = @element_id) OR (part_num = @part_num AND color_id IS @color_id)`,
+    );
+    for (const c of candidates) {
+      const key = { element_id: c.element_id ?? null, part_num: c.part_num, color_id: c.color_id ?? null };
+      c.needed_by = neededStmt.all(key);
+      c.orphan_qty = orphanStmt.get(key).n;
+    }
+
     // Unknown everywhere but looks like an element ID: offer LEGO's own picture.
     const fallback =
       !candidates.length && /^\d{6,8}$/.test(q) ? { element_id: q, image_url: legoElementImage(q) } : null;

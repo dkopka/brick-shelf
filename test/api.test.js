@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { createApp } from '../server/app.js';
 import { openDb } from '../server/db.js';
@@ -11,7 +14,8 @@ before(async () => {
   fake = await startFakeRebrickable();
   db = openDb(':memory:');
   const images = { prefetch() {}, get: async () => Promise.reject(new Error('no images in tests')) };
-  const app = createApp({ db, images, rebrickableBase: fake.baseUrl, minIntervalMs: 0 });
+  const captureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brickshelf-cap-'));
+  const app = createApp({ db, images, rebrickableBase: fake.baseUrl, minIntervalMs: 0, captureDir });
   server = app.listen(0, '127.0.0.1');
   await new Promise((r) => server.on('listening', r));
   base = `http://127.0.0.1:${server.address().port}/api`;
