@@ -5,11 +5,8 @@
 export async function shrinkPhoto(file, maxSide = 1600) {
   const url = URL.createObjectURL(file);
   try {
-    const img = await new Promise((resolve, reject) => {
-      const i = new Image();
-      i.onload = () => resolve(i);
-      i.onerror = () => reject(new Error('This photo could not be read'));
-      i.src = url;
+    const img = await loadImage(url).catch(() => {
+      throw new Error('This photo could not be read');
     });
     const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
     const canvas = document.createElement('canvas');
@@ -22,6 +19,41 @@ export async function shrinkPhoto(file, maxSide = 1600) {
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/** Loads a picture from a URL of this app. */
+export function loadImage(url) {
+  return new Promise((resolve, reject) => {
+    const i = new Image();
+    i.onload = () => resolve(i);
+    i.onerror = () => reject(new Error('This photo could not be loaded'));
+    i.src = url;
+  });
+}
+
+/** The pixels of a picture, scaled down so its long side is at most maxSide. */
+export function pixelsOf(img, maxSide) {
+  const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return ctx.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+/** Cuts one part of a picture out as a JPEG; small parts are enlarged a little. */
+export function cropToBlob(img, rect, minSide = 320) {
+  const scale = Math.max(1, minSide / Math.max(rect.width, rect.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(rect.width * scale);
+  canvas.height = Math.round(rect.height * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, rect.x, rect.y, rect.width, rect.height, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not cut out the piece'))), 'image/jpeg', 0.92),
+  );
 }
 
 /** Best guess for display: "Tile Round 1 x 1 · Bright Pink (91%)". */

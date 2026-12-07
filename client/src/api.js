@@ -44,8 +44,17 @@ export const api = {
   captureSession: (id) => request('POST', '/capture/sessions', id ? { id } : {}),
   capturePhotos: (id) => request('GET', `/capture/sessions/${id}`),
   markPhoto: (id, photoId, body) => request('PATCH', `/capture/sessions/${id}/photos/${photoId}`, body),
-  uploadPhoto: async (id, blob) => {
-    const res = await fetch(`/api/capture/sessions/${id}/photos`, { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
+  // piece: { parent, box: {left, top, width, height}, piece, pieces } for a piece cut out of a photo.
+  uploadPhoto: async (id, blob, piece = null) => {
+    const query = piece
+      ? `?${new URLSearchParams({
+          parent: piece.parent,
+          box: [piece.box.left, piece.box.top, piece.box.width, piece.box.height].map((v) => v.toFixed(4)).join(','),
+          piece: piece.piece,
+          pieces: piece.pieces,
+        })}`
+      : '';
+    const res = await fetch(`/api/capture/sessions/${id}/photos${query}`, { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
     const data = await res.json().catch(() => null);
     if (!res.ok) throw Object.assign(new Error(data?.error || `Upload failed (${res.status})`), { status: res.status });
     return data;

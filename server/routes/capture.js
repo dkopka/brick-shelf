@@ -14,6 +14,26 @@ export function lanAddresses() {
     .sort((a, b) => rank(a) - rank(b));
 }
 
+/**
+ * A piece cut out of a bigger photo is sent with ?parent=<photo id>&box=left,top,width,height
+ * (fractions of the photo)&piece=2&pieces=7.
+ */
+function pieceOf(query) {
+  if (query.parent === undefined) return null;
+  const parent = String(query.parent);
+  const box = String(query.box ?? '').split(',').map(Number);
+  const piece = Number(query.piece);
+  const pieces = Number(query.pieces);
+  const fraction = (v) => Number.isFinite(v) && v >= 0 && v <= 1;
+  if (!/^[0-9a-f]{12}$/.test(parent)) throw new HttpError(400, 'parent must be a photo id');
+  if (box.length !== 4 || !box.every(fraction)) throw new HttpError(400, 'box must be four fractions: left,top,width,height');
+  if (!Number.isInteger(piece) || !Number.isInteger(pieces) || piece < 1 || piece > pieces || pieces > 500) {
+    throw new HttpError(400, 'piece must be a number from 1 to pieces');
+  }
+  const [left, top, width, height] = box;
+  return { parent, box: { left, top, width, height }, piece, pieces };
+}
+
 export function captureRouter({ store, catalog, listen, clientReady }) {
   const r = Router();
 
@@ -51,7 +71,7 @@ export function captureRouter({ store, catalog, listen, clientReady }) {
       mustGet(req.params.id);
       if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new HttpError(415, 'Send the photo as a JPEG, PNG or WebP image');
       const type = req.get('content-type').split(';')[0].trim().toLowerCase();
-      res.status(201).json(store.addPhoto(req.params.id, req.body, type));
+      res.status(201).json(store.addPhoto(req.params.id, req.body, type, pieceOf(req.query)));
     },
   );
 
@@ -64,8 +84,8 @@ export function captureRouter({ store, catalog, listen, clientReady }) {
   r.patch('/capture/sessions/:id/photos/:photoId', (req, res) => {
     mustGet(req.params.id);
     const handled = req.body?.handled;
-    if (handled !== undefined && ![null, 'orphan', 'set', 'skipped'].includes(handled)) {
-      throw new HttpError(400, 'handled must be orphan, set, skipped or null');
+    if (handled !== undefined && ![null, 'orphan', 'set', 'skipped', 'split'].includes(handled)) {
+      throw new HttpError(400, 'handled must be orphan, set, skipped, split or null');
     }
     const photo = store.update(req.params.id, req.params.photoId, { handled, retry: Boolean(req.body?.retry) });
     if (!photo) throw new HttpError(404, 'Photo not found');

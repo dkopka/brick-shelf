@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { createApp } from '../server/app.js';
+import { createCaptureStore } from '../server/capture.js';
 import { openDb } from '../server/db.js';
 import { startFakeBrickognize } from './fake-brickognize.js';
 import { startFakeRebrickable } from './fake-rebrickable.js';
@@ -53,7 +54,7 @@ async function waitFor(session, photoId) {
   for (let i = 0; i < 50; i++) {
     const s = (await json('GET', `/capture/sessions/${session}`)).body;
     const p = s.photos.find((x) => x.id === photoId);
-    if (p.status !== 'identifying') return p;
+    if (p.status !== 'identifying' && p.status !== 'queued') return p;
     await new Promise((r) => setTimeout(r, 20));
   }
   throw new Error('photo was never identified');
@@ -103,6 +104,61 @@ test('failed recognitions can be retried; bad uploads are refused', async () => 
   assert.equal((await upload(session.id, Buffer.from('x'), 'text/plain')).status, 415);
   assert.equal((await upload('0'.repeat(32), JPEG)).status, 404);
   assert.equal((await json('GET', '/capture/sessions/nope')).status, 404);
+});
+
+test('pieces cut out of a photo remember where they came from', async () => {
+  const session = (await json('POST', '/capture/sessions')).body;
+  const parent = await (await upload(session.id, JPEG)).json();
+  const send = (query) =>
+    fetch(`${base}/capture/sessions/${session.id}/photos?${new URLSearchParams(query)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/jpeg' },
+      body: JPEG,
+    });
+
+  const pieces = [];
+  for (const piece of [1, 2, 3]) {
+    const res = await send({ parent: parent.id, box: `0.${piece},0.2,0.1,0.15`, piece, pieces: 3 });
+    assert.equal(res.status, 201);
+    pieces.push(await res.json());
+  }
+  assert.equal(pieces[1].parent, parent.id);
+  assert.deepEqual(pieces[1].box, { left: 0.2, top: 0.2, width: 0.1, height: 0.15 });
+  assert.equal(pieces[1].piece, 2);
+  assert.equal(pieces[1].pieces, 3);
+  for (const p of pieces) assert.equal((await waitFor(session.id, p.id)).status, 'identified');
+
+  const split = await json('PATCH', `/capture/sessions/${session.id}/photos/${parent.id}`, { handled: 'split' });
+  assert.equal(split.body.handled, 'split');
+
+  assert.equal((await send({ parent: 'ffffffffffff', box: '0,0,1,1', piece: 1, pieces: 1 })).status, 404);
+  assert.equal((await send({ parent: parent.id, box: '0,0,2,1', piece: 1, pieces: 1 })).status, 400);
+  assert.equal((await send({ parent: parent.id, box: '0,0,1,1', piece: 4, pieces: 3 })).status, 400);
+});
+
+test('only a few photos are identified at the same time', async () => {
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'brickshelf-queue-'));
+  let running = 0;
+  let most = 0;
+  const store = createCaptureStore({
+    dir: dir2,
+    concurrency: 2,
+    recognise: async () => {
+      most = Math.max(most, ++running);
+      await new Promise((r) => setTimeout(r, 15));
+      running--;
+      return { matches: [], colors: [], box: null };
+    },
+  });
+  const id = store.create();
+  const added = Array.from({ length: 6 }, () => store.addPhoto(id, JPEG, 'image/jpeg'));
+  assert.deepEqual(added.map((p) => p.status), ['identifying', 'identifying', 'queued', 'queued', 'queued', 'queued']);
+  for (let i = 0; i < 100 && store.get(id).photos.some((p) => p.status !== 'identified'); i++) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  assert.ok(store.get(id).photos.every((p) => p.status === 'identified'));
+  assert.equal(most, 2);
+  fs.rmSync(dir2, { recursive: true, force: true });
 });
 
 test('the phone link points at this computer on the home network', async () => {
