@@ -1,9 +1,25 @@
+/** The browser got no answer at all: the server isn't running (or something blocked the request). */
+function unreachable() {
+  return Object.assign(
+    new Error(
+      'Couldn’t reach the Brick Shelf server. Is it still running? Look at the window where you started it, start it again ' +
+        'with npm start if it has stopped, and reload this page.',
+    ),
+    { code: 'UNREACHABLE' },
+  );
+}
+
 async function request(method, path, body) {
-  const res = await fetch(`/api${path}`, {
-    method,
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw unreachable();
+  }
   const text = await res.text();
   let data = null;
   try {
@@ -55,7 +71,11 @@ export const api = {
           pieces: piece.pieces,
         })}`
       : '';
-    const res = await fetch(`/api/capture/sessions/${id}/photos${query}`, { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
+    const res = await fetch(`/api/capture/sessions/${id}/photos${query}`, { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob }).catch(
+      () => {
+        throw unreachable();
+      },
+    );
     const data = await res.json().catch(() => null);
     if (!res.ok) throw Object.assign(new Error(data?.error || `Upload failed (${res.status})`), { status: res.status });
     return data;
