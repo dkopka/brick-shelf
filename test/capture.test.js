@@ -131,6 +131,15 @@ test('pieces cut out of a photo remember where they came from', async () => {
   const split = await json('PATCH', `/capture/sessions/${session.id}/photos/${parent.id}`, { handled: 'split' });
   assert.equal(split.body.handled, 'split');
 
+  // A group of the same piece is handled in one go.
+  const many = await json('PATCH', `/capture/sessions/${session.id}/photos`, { ids: [pieces[0].id, pieces[2].id], handled: 'orphan' });
+  assert.equal(many.status, 200);
+  assert.deepEqual(many.body.photos.map((p) => p.handled), ['orphan', 'orphan']);
+  const after = (await json('GET', `/capture/sessions/${session.id}`)).body.photos;
+  assert.equal(after.find((p) => p.id === pieces[1].id).handled, null);
+  assert.equal((await json('PATCH', `/capture/sessions/${session.id}/photos`, { ids: [pieces[1].id], handled: 'eaten' })).status, 400);
+  assert.equal((await json('PATCH', `/capture/sessions/${session.id}/photos`, { ids: 'all', handled: 'skipped' })).status, 400);
+
   assert.equal((await send({ parent: 'ffffffffffff', box: '0,0,1,1', piece: 1, pieces: 1 })).status, 404);
   assert.equal((await send({ parent: parent.id, box: '0,0,2,1', piece: 1, pieces: 1 })).status, 400);
   assert.equal((await send({ parent: parent.id, box: '0,0,1,1', piece: 4, pieces: 3 })).status, 400);

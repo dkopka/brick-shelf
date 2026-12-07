@@ -119,6 +119,15 @@ export function createCaptureStore({ dir: folder, recognise, ttlMs = 12 * 60 * 6
     photoFile(id, photoId) {
       return sessions.get(id)?.photos.find((p) => p.id === photoId)?.file ?? null;
     },
+    /** Marks many photos at once (a group of the same piece, or everything left). */
+    updateMany(id, photoIds, handled) {
+      const s = sessions.get(id);
+      if (!s) return null;
+      const wanted = new Set(photoIds);
+      const changed = s.photos.filter((p) => wanted.has(p.id));
+      for (const p of changed) p.handled = handled || null;
+      return changed.map((p) => publicPhoto(id, p));
+    },
     update(id, photoId, { handled, retry }) {
       const s = sessions.get(id);
       const photo = s?.photos.find((p) => p.id === photoId);

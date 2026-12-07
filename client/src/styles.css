@@ -182,8 +182,9 @@ a.card:hover { text-decoration: none; box-shadow: var(--shadow-lg); transform: t
 .panel { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1.25rem 1.4rem; margin-bottom: 1.25rem; }
 .panel p { margin: 0.4rem 0 0.8rem; }
 .candidates { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.choice { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; width: 96px; padding: 0.45rem; border: 2px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; font: inherit; font-size: 0.75rem; }
-.choice .brick-img { width: 56px; height: 56px; object-fit: contain; }
+.choice { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; width: 84px; padding: 0.35rem; border: 2px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; font: inherit; font-size: 0.75rem; }
+.choice .brick-img { width: 44px; height: 44px; object-fit: contain; }
+.choice.more-colours { justify-content: center; color: var(--primary); font-weight: 600; }
 .choice.active, .choice:hover { border-color: var(--primary); }
 .add-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; margin-top: 1rem; padding: 0.85rem; border: 1px dashed #c5cbd6; border-radius: 12px; }
 .add-confirm > .brick-img { width: 72px; height: 72px; object-fit: contain; }
@@ -276,9 +277,10 @@ kbd { font: inherit; font-size: 0.72rem; font-weight: 600; background: #eef0f4; 
 .photo-box { position: absolute; border: 3px solid #facc15; border-radius: 6px; box-shadow: 0 0 0 9999px rgb(0 0 0 / 25%); }
 .photo-answer h3 { font-size: 0.95rem; margin: 0.4rem 0 0.5rem; }
 .photo-answer h3 + .candidates, .photo-answer h3 + .matches { margin-bottom: 0.6rem; }
-.matches { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.6rem; }
-.match { width: 116px; display: flex; flex-direction: column; align-items: center; gap: 0.2rem; padding: 0.45rem; border: 2px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; font: inherit; font-size: 0.75rem; }
-.match .brick-img { width: 64px; height: 64px; object-fit: contain; }
+.matches { display: flex; gap: 0.45rem; margin-bottom: 0.6rem; overflow-x: auto; padding-bottom: 0.3rem; scroll-snap-type: x proximity; }
+.match { flex: none; scroll-snap-align: start; width: 104px; display: flex; flex-direction: column; align-items: center; gap: 0.2rem; padding: 0.45rem; border: 2px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; font: inherit; font-size: 0.75rem; }
+.match .brick-img { width: 52px; height: 52px; object-fit: contain; }
+.match-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .match-name { text-align: center; font-weight: 600; line-height: 1.2; }
 .match.active, .match:hover { border-color: var(--primary); }
 .needed-choice { border-color: #facc15; }
@@ -287,31 +289,61 @@ kbd { font: inherit; font-size: 0.72rem; font-weight: 600; background: #eef0f4; 
 /* the photo gets the whole width, the controls go above it */
 .photo-result.split { grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 .photo-result.split .photo-answer { order: -1; }
-.split-frame { user-select: none; -webkit-user-select: none; overflow: visible; background: none; margin: 1.1rem auto 0; width: fit-content; max-width: 100%; }
-.split-frame img { border-radius: 12px; width: auto; max-width: 100%; max-height: 72vh; }
+.split-viewport { position: relative; overflow: auto; max-height: calc(72vh + 1.6rem); padding-top: 1.4rem; border-radius: 12px; overscroll-behavior: contain; }
+.split-frame { user-select: none; -webkit-user-select: none; overflow: visible; background: none; margin: 0 auto; width: fit-content; max-width: none; touch-action: none; }
+.split-frame img { border-radius: 12px; width: 100%; height: auto; pointer-events: none; }
+.split-frame.editable { cursor: crosshair; }
 .split-frame.many .split-box { border-width: 2px; }
-/* with many pieces the numbers would hide the pieces: outlines only */
+/* with many pieces the numbers would hide the pieces: outlines only (until zoomed in) */
 .split-frame.many .split-box span { display: none; }
 .split-frame.many .split-box.out::after { content: '×'; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 0.8rem; }
-.split-frame.drawable { cursor: crosshair; touch-action: none; }
-.split-frame img { pointer-events: none; }
-.split-box { position: absolute; border: 3px solid #facc15; border-radius: 6px; background: rgb(250 204 21 / 8%); padding: 0; cursor: pointer; font: inherit; }
-.split-box span { position: absolute; bottom: 100%; left: -3px; min-width: 1.5em; padding: 0 0.3em; border-radius: 5px 5px 0 0; background: #facc15; color: #1f2937; font-size: 0.8rem; font-weight: 800; line-height: 1.5; text-align: center; }
+.split-box { position: absolute; border: 3px solid #facc15; border-radius: 6px; background: rgb(250 204 21 / 8%); padding: 0; font: inherit; }
+.split-frame.editable .split-box { cursor: move; }
+.split-box span { position: absolute; bottom: 100%; left: -3px; min-width: 1.5em; padding: 0 0.3em; border-radius: 5px 5px 0 0; background: #facc15; color: #1f2937; font-size: 0.8rem; font-weight: 800; line-height: 1.5; text-align: center; pointer-events: none; }
 .split-box:hover { background: rgb(250 204 21 / 22%); }
 .split-box.out { border-style: dashed; border-color: rgb(255 255 255 / 70%); background: rgb(0 0 0 / 30%); }
 .split-box.out span { background: rgb(255 255 255 / 80%); }
 .split-box.drawn { border-color: #38bdf8; background: rgb(56 189 248 / 10%); }
 .split-box.drawn span { background: #38bdf8; }
+.split-box.selected { border-color: #f97316; border-style: solid; background: rgb(249 115 22 / 12%); z-index: 2; }
+.split-box.selected span { background: #f97316; color: #fff; display: block; }
 .split-box.drawing { border-style: dashed; border-color: #38bdf8; pointer-events: none; }
+.split-box .handle { position: absolute; width: 14px; height: 14px; margin: -8px; background: #fff; border: 2px solid #f97316; border-radius: 50%; }
+.split-box .handle.nw { left: 0; top: 0; cursor: nwse-resize; }
+.split-box .handle.ne { right: 0; top: 0; cursor: nesw-resize; }
+.split-box .handle.sw { left: 0; bottom: 0; cursor: nesw-resize; }
+.split-box .handle.se { right: 0; bottom: 0; cursor: nwse-resize; }
+.split-bar { position: absolute; z-index: 3; display: flex; gap: 0.3rem; margin-top: 6px; padding: 0.25rem; background: #fff; border-radius: 9px; box-shadow: var(--shadow-lg); cursor: default; white-space: nowrap; }
+.split-bar.above { margin-top: -6px; transform: translateY(-100%); }
+.split-tools { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.8rem; }
+.zoom-controls { display: inline-flex; align-items: center; gap: 0.3rem; }
+.zoom-level { min-width: 3.2em; text-align: center; font-variant-numeric: tabular-nums; }
 .split-sensitivity { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin: 0.6rem 0 1rem; }
 .split-sensitivity input { flex: 1; min-width: 120px; }
 .split-link { display: block; margin-bottom: 0.4rem; }
 .piece-context { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.6rem; }
-.piece-context-frame { position: relative; width: 84px; flex: none; border-radius: 8px; overflow: hidden; }
+.piece-context-frame { position: relative; width: 120px; flex: none; border-radius: 8px; overflow: hidden; }
 .piece-context-frame img { display: block; width: 100%; }
 .piece-context-frame .photo-box { border-width: 2px; border-radius: 3px; box-shadow: 0 0 0 999px rgb(0 0 0 / 40%); }
 .identify-actions { display: grid; gap: 0.7rem; margin-top: 1rem; padding: 0.9rem; border: 1px dashed #c5cbd6; border-radius: 12px; }
 .identify-actions label { display: grid; gap: 0.25rem; font-weight: 600; }
+/* stays at the bottom of the dialog; the negative offset covers the dialog's own padding */
+.identify-buttons { position: sticky; bottom: -1.5rem; z-index: 4; display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin-top: 0.8rem; padding: 0.7rem 0 1.5rem; background: #fff; box-shadow: 0 -10px 12px -10px rgb(15 23 42 / 25%); }
+.identify-buttons .tiny { margin-left: auto; }
+.bulk-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.photo-item { position: relative; }
+.photo-count { position: absolute; left: 0.2rem; bottom: 0.2rem; padding: 0 0.35em; border-radius: 6px; background: var(--primary); color: #fff; font-size: 0.75rem; line-height: 1.5; }
+.arrived { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.8rem; }
+.arrived img { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; }
+.group-pick { display: grid; gap: 0.4rem; margin-bottom: 0.7rem; padding: 0.6rem; border-radius: 10px; background: #f3f6fb; }
+.group-thumbs { display: flex; flex-wrap: wrap; gap: 0.35rem; max-height: 150px; overflow-y: auto; }
+.group-thumb { position: relative; width: 52px; height: 52px; padding: 0; border: 2px solid var(--primary); border-radius: 8px; overflow: hidden; background: #fff; cursor: pointer; }
+.group-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.group-thumb span { position: absolute; right: 2px; bottom: 2px; min-width: 1.1em; border-radius: 4px; background: var(--primary); color: #fff; font-size: 0.7rem; line-height: 1.3; }
+.group-thumb span:empty { display: none; }
+.group-thumb.off { border-color: var(--line); opacity: 0.45; }
+.group-thumb.fixed { cursor: default; }
+.photo-box.also { box-shadow: none; border-color: #fb923c; }
 .identify-pick { display: flex; gap: 0.8rem; align-items: center; }
 .identify-pick > .brick-img { width: 64px; height: 64px; object-fit: contain; }
 
@@ -363,10 +395,14 @@ kbd { font: inherit; font-size: 0.72rem; font-weight: 600; background: #eef0f4; 
   /* Keep the photo small on phones so the answer fits on screen with it. */
   .photo-frame { width: fit-content; max-width: 100%; margin: 0 auto; }
   .photo-frame img { width: auto; max-width: 100%; max-height: 30vh; }
-  .split-frame img { max-height: 55vh; }
+  .split-viewport { max-height: calc(55vh + 1.6rem); }
+  .split-frame { max-width: none; margin: 0 auto; }
+  .split-frame img { width: 100%; max-width: none; max-height: none; }
+  .split-box .handle { width: 22px; height: 22px; margin: -12px; }
   .split-box span { font-size: 0.7rem; }
   .modal-backdrop { padding: 0.5rem; }
   .modal.modal-wide { max-height: calc(100vh - 1rem); padding: 1rem; }
+  .identify-buttons { bottom: -1rem; padding-bottom: 1rem; }
   .grid-sets { grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); }
   .grid-pieces { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }

@@ -31,11 +31,19 @@ Keep the page open on the phone and take as many photos as you like. They queue 
 
 You can also photograph a whole pile at once: spread the pieces out on the table so they don't touch, and take one photo from above. A wooden table, uneven light and things at the edge of the photo (books, the edge of the table) are fine. The app finds the pieces itself and draws a box around each one (numbered, unless there are lots):
 
-- **Click (or tap) a box** to leave it out, for example a shadow or a bit of table.
-- **Drag across the photo** to draw a box around a piece it missed.
+- **Zoom in** with the − / + buttons, the + and − keys, pinching on the trackpad (or ctrl + scroll wheel), or pinching on a phone. **Fit** shows the whole photo again. Scroll (or drag with one finger) to move around.
+- **Click (or tap) a box** to choose it. Then drag it to move it, drag its corners to resize it, or click **Leave out** (or press Delete) for a shadow or a bit of table.
+- **Drag across the photo** to draw a box around a piece it missed. On a phone, turn on **✏️ Draw boxes** first, because one finger moves the photo.
 - The **Find** slider goes from *only clear pieces* to *faint ones too*. Pieces close to the colour of the table (brown or tan on wood, light grey on white paper) are the ones most likely to be missed: turn it up, draw their boxes, or photograph them on a contrasting sheet.
 - Pieces that touch are told apart by colour; two touching pieces of the same colour may get one box.
 - **Identify N pieces separately** cuts the photo into one picture per piece. Each picture is identified on its own and joins the queue as *Piece 1 of N*, *Piece 2 of N*, and so on. **It's one piece** treats the photo as a single piece.
+
+Once the pieces are identified:
+
+- Pieces that look the same (same part, same colour) are shown together, e.g. *×3* in the list. **Add 3 to orphan pieces** adds them all at once. Untick any that aren't the same piece, and they stay in the queue.
+- The **Add** and **Skip** buttons stay at the bottom of the dialog, so you don't have to scroll past the colours. Only the likely colours are shown, and **All N colours…** shows the rest. On a computer, **Enter** adds and **S** skips.
+- **✓ Add the sure ones** adds every piece that Brickognize recognised with confidence, in the colour it saw, to the orphan pile (kept in the place you last typed). Pieces a set is missing are left for you to put back, along with anything it couldn't match. **Skip all** clears everything still in the queue.
+- A photo you choose is shown straight away. A photo that arrives from the iPhone while you're busy with another piece shows a **📷 A new photo arrived — Show it** note instead.
 
 The pieces are found in your browser, without any extra service. Then one request per piece goes to Brickognize, two at a time, so a photo of 80 pieces takes a minute or two to work through. Photos are sent at up to 3000 pixels so that each small piece still has enough detail. If the app treats a photo of several pieces as one piece, use **Several pieces in this photo? Split it**.
 
@@ -167,6 +175,7 @@ An orphan matches a missing piece when it has the same **element ID**, or the sa
 | GET | `/api/capture/sessions/:id` | photos in a session with their recognition results |
 | POST | `/api/capture/sessions/:id/photos` | upload a photo (JPEG/PNG/WebP body); it's identified in the background. For a piece cut out of a photo add `?parent=<photoId>&box=left,top,width,height&piece=2&pieces=7` (box as fractions) |
 | PATCH | `/api/capture/sessions/:id/photos/:photoId` | `{ handled: 'orphan' \| 'set' \| 'skipped' \| 'split' \| null }` or `{ retry: true }` |
+| PATCH | `/api/capture/sessions/:id/photos` | several at once: `{ ids: [...], handled }` |
 | GET | `/api/catalog/colors` | all colours, with their BrickLink ids |
 | GET | `/api/stats` | totals for the header |
 

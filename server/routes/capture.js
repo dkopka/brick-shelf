@@ -81,12 +81,29 @@ export function captureRouter({ store, catalog, listen, clientReady }) {
     res.sendFile(file);
   });
 
+  const HANDLED = [null, 'orphan', 'set', 'skipped', 'split'];
+  const checkHandled = (handled) => {
+    if (handled !== undefined && !HANDLED.includes(handled)) {
+      throw new HttpError(400, 'handled must be orphan, set, skipped, split or null');
+    }
+  };
+
+  // Several photos at once: { ids: [...], handled }.
+  r.patch('/capture/sessions/:id/photos', (req, res) => {
+    mustGet(req.params.id);
+    const { ids, handled } = req.body ?? {};
+    if (!Array.isArray(ids) || !ids.every((x) => typeof x === 'string') || ids.length > 2000) {
+      throw new HttpError(400, 'ids must be a list of photo ids');
+    }
+    if (handled === undefined) throw new HttpError(400, 'handled is required');
+    checkHandled(handled);
+    res.json({ photos: store.updateMany(req.params.id, ids, handled) });
+  });
+
   r.patch('/capture/sessions/:id/photos/:photoId', (req, res) => {
     mustGet(req.params.id);
     const handled = req.body?.handled;
-    if (handled !== undefined && ![null, 'orphan', 'set', 'skipped', 'split'].includes(handled)) {
-      throw new HttpError(400, 'handled must be orphan, set, skipped, split or null');
-    }
+    checkHandled(handled);
     const photo = store.update(req.params.id, req.params.photoId, { handled, retry: Boolean(req.body?.retry) });
     if (!photo) throw new HttpError(404, 'Photo not found');
     res.json(photo);
