@@ -283,6 +283,26 @@ kbd { font: inherit; font-size: 0.72rem; font-weight: 600; background: #eef0f4; 
 .match.active, .match:hover { border-color: var(--primary); }
 .needed-choice { border-color: #facc15; }
 .needed-tag { color: var(--good); font-weight: 700; }
+/* several pieces in one photo */
+.split-frame { user-select: none; -webkit-user-select: none; overflow: visible; background: none; margin-top: 1.1rem; }
+.split-frame img { border-radius: 12px; }
+.split-frame.drawable { cursor: crosshair; touch-action: none; }
+.split-frame img { pointer-events: none; }
+.split-box { position: absolute; border: 3px solid #facc15; border-radius: 6px; background: rgb(250 204 21 / 8%); padding: 0; cursor: pointer; font: inherit; }
+.split-box span { position: absolute; bottom: 100%; left: -3px; min-width: 1.5em; padding: 0 0.3em; border-radius: 5px 5px 0 0; background: #facc15; color: #1f2937; font-size: 0.8rem; font-weight: 800; line-height: 1.5; text-align: center; }
+.split-box:hover { background: rgb(250 204 21 / 22%); }
+.split-box.out { border-style: dashed; border-color: rgb(255 255 255 / 70%); background: rgb(0 0 0 / 30%); }
+.split-box.out span { background: rgb(255 255 255 / 80%); }
+.split-box.drawn { border-color: #38bdf8; background: rgb(56 189 248 / 10%); }
+.split-box.drawn span { background: #38bdf8; }
+.split-box.drawing { border-style: dashed; border-color: #38bdf8; pointer-events: none; }
+.split-sensitivity { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin: 0.6rem 0 1rem; }
+.split-sensitivity input { flex: 1; min-width: 120px; }
+.split-link { display: block; margin-bottom: 0.4rem; }
+.piece-context { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.6rem; }
+.piece-context-frame { position: relative; width: 84px; flex: none; border-radius: 8px; overflow: hidden; }
+.piece-context-frame img { display: block; width: 100%; }
+.piece-context-frame .photo-box { border-width: 2px; border-radius: 3px; box-shadow: 0 0 0 999px rgb(0 0 0 / 40%); }
 .identify-actions { display: grid; gap: 0.7rem; margin-top: 1rem; padding: 0.9rem; border: 1px dashed #c5cbd6; border-radius: 12px; }
 .identify-actions label { display: grid; gap: 0.25rem; font-weight: 600; }
 .identify-pick { display: flex; gap: 0.8rem; align-items: center; }
@@ -336,6 +356,8 @@ kbd { font: inherit; font-size: 0.72rem; font-weight: 600; background: #eef0f4; 
   /* Keep the photo small on phones so the answer fits on screen with it. */
   .photo-frame { width: fit-content; max-width: 100%; margin: 0 auto; }
   .photo-frame img { width: auto; max-width: 100%; max-height: 30vh; }
+  .split-frame img { max-height: 55vh; }
+  .split-box span { font-size: 0.7rem; }
   .modal-backdrop { padding: 0.5rem; }
   .modal.modal-wide { max-height: calc(100vh - 1rem); padding: 1rem; }
   .grid-sets { grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); }

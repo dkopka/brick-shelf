@@ -3,7 +3,12 @@ import { useParams } from 'react-router';
 import { api } from '../api.js';
 import { guessLabel, shrinkPhoto } from '../photo.js';
 
-const HANDLED = { orphan: 'Added to orphan pieces ✓', set: 'Put back into its set ✓', skipped: 'Skipped' };
+const HANDLED = {
+  orphan: 'Added to orphan pieces ✓',
+  set: 'Put back into its set ✓',
+  skipped: 'Skipped',
+  split: 'Split into separate pieces ✓',
+};
 
 /** The page the iPhone opens from the QR code: take photos, they appear on the Mac. */
 export default function CapturePage() {
@@ -79,7 +84,7 @@ export default function CapturePage() {
       {error && <div className="note note-error">{error}</div>}
 
       <ul className="phone-tips small muted">
-        <li>One piece per photo, close up — let it fill most of the picture.</li>
+        <li>One piece close up works best. Several pieces at once are fine too: spread them out so they don’t touch.</li>
         <li>Plain, contrasting background (white paper for dark pieces).</li>
         <li>Good light, no hard shadows. Show the studs side if you can.</li>
       </ul>
@@ -91,9 +96,11 @@ export default function CapturePage() {
               <img src={p.image} alt="" />
               <div>
                 <div>
+                  {p.piece && <div className="tiny">Piece {p.piece} of {p.pieces}</div>}
+                  {p.status === 'queued' && 'Waiting…'}
                   {p.status === 'identifying' && 'Identifying…'}
                   {p.status === 'failed' && <span className="missing-label">Couldn’t identify — see your Mac</span>}
-                  {p.status === 'identified' && guessLabel(p.result)}
+                  {p.status === 'identified' && p.handled !== 'split' && guessLabel(p.result)}
                 </div>
                 {p.handled && <div className="small good">{HANDLED[p.handled]}</div>}
               </div>

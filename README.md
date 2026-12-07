@@ -25,7 +25,18 @@ To use the iPhone camera, the app has to be reachable on your home Wi-Fi:
 3. The first time, macOS may ask whether *node* may accept incoming connections: click **Allow**.
 4. On the *Orphan pieces* page, click **📷 Identify piece** and scan the QR code with the iPhone's Camera app. The iPhone must be on the same Wi-Fi as the Mac.
 
-Keep the page open on the phone and take as many photos as you like, one piece per photo. They queue up on the Mac and you handle them one by one. Tips for good results: one piece filling most of the picture, a plain contrasting background (white paper for dark pieces), good light.
+Keep the page open on the phone and take as many photos as you like. They queue up on the Mac and you handle them one by one. Tips for good results: a plain contrasting background (white paper for dark pieces), good light, and the piece close up.
+
+### Many pieces in one photo
+
+You can also photograph a whole pile at once: spread the pieces out on plain paper so they don't touch, and take one photo. The app finds the pieces itself and shows a numbered box around each one:
+
+- **Click (or tap) a box** to leave it out, for example a shadow or a bit of table.
+- **Drag across the photo** to draw a box around a piece it missed.
+- The **Find** slider goes from *only clear pieces* to *faint ones too*. Light grey or white pieces on white paper may need it turned up, or use dark paper for them.
+- **Identify N pieces separately** cuts the photo into one picture per piece. Each picture is identified on its own and joins the queue as *Piece 1 of N*, *Piece 2 of N*, and so on. **It's one piece** treats the photo as a single piece.
+
+The pieces are found in your browser, without any extra service. Then one request per piece goes to Brickognize, two at a time. If the app treats a photo of several pieces as one piece, use **Several pieces in this photo? Split it**.
 
 With `HOST=0.0.0.0`, anyone on your home network can open the app, so only do this on a network you trust.
 
@@ -107,15 +118,16 @@ server/                 Express API (Node.js)
   rebrickable.js        Rebrickable API client (rate-limited, paginated)
   images.js             downloads and caches pictures on disk
   brickognize.js        piece recognition from photos
-  capture.js            photo sessions (iPhone → Mac)
+  capture.js            photo sessions (iPhone → Mac), identified two at a time
   routes/sets.js        sets, inventories, missing pieces, stats
   routes/orphans.js     orphan pieces and "put one back"
   routes/catalog.js     piece lookup, image proxy, settings
 client/                 React frontend (Vite)
   src/pages/            Collection, Board, Set, Missing pieces, Orphan pieces, Settings, Capture (phone)
   src/plan.js           weekly plan, pace and finish-date maths for the board
+  src/segment.js        finds the separate pieces in a photo of many pieces
   src/components/       shared UI pieces
-test/                   API tests against a fake Rebrickable server
+test/                   API tests against fake Rebrickable and Brickognize servers, piece-finding tests
 data/                   created on first run: brick-shelf.db, images/, captures/ (not in git)
 ```
 
@@ -152,8 +164,8 @@ An orphan matches a missing piece when it has the same **element ID**, or the sa
 | GET | `/api/img?u=` | cached picture |
 | POST | `/api/capture/sessions` | `{ id? }`: start (or reuse) a photo session; returns the phone link and QR code |
 | GET | `/api/capture/sessions/:id` | photos in a session with their recognition results |
-| POST | `/api/capture/sessions/:id/photos` | upload a photo (JPEG/PNG/WebP body); it's identified in the background |
-| PATCH | `/api/capture/sessions/:id/photos/:photoId` | `{ handled }` or `{ retry: true }` |
+| POST | `/api/capture/sessions/:id/photos` | upload a photo (JPEG/PNG/WebP body); it's identified in the background. For a piece cut out of a photo add `?parent=<photoId>&box=left,top,width,height&piece=2&pieces=7` (box as fractions) |
+| PATCH | `/api/capture/sessions/:id/photos/:photoId` | `{ handled: 'orphan' \| 'set' \| 'skipped' \| 'split' \| null }` or `{ retry: true }` |
 | GET | `/api/catalog/colors` | all colours, with their BrickLink ids |
 | GET | `/api/stats` | totals for the header |
 

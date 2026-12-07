@@ -3,14 +3,16 @@ import { Link } from 'react-router';
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
 import { guessLabel, isHandheld, shrinkPhoto } from '../photo.js';
+import SplitView, { countPieces } from './SplitView.jsx';
 import { BrickImage, ColorDot, ErrorNote, Modal, PieceIds, Spinner, Stepper } from './ui.jsx';
 
 const SESSION_KEY = 'captureSession';
-const HANDLED = { orphan: 'Added to orphans', set: 'Put back', skipped: 'Skipped' };
+const HANDLED = { orphan: 'Added to orphans', set: 'Put back', skipped: 'Skipped', split: 'Split into pieces' };
 const HANDLED_LONG = {
   orphan: 'Added to the orphan pile.',
   set: 'Put back into its set.',
   skipped: 'Skipped.',
+  split: 'Split into separate pieces, each identified on its own.',
 };
 
 /**
@@ -37,6 +39,10 @@ export default function IdentifyDialog({ onClose, onChanged }) {
   const seen = useRef(new Set());
   // A finished photo stays on screen only if it was clicked in the list.
   const pinned = useRef(null);
+  // Photos of several pieces: how many pieces each seems to hold, and whether
+  // the user chose to split it ('split') or treat it as one piece ('single').
+  const [pieceCounts, setPieceCounts] = useState({});
+  const [modes, setModes] = useState({});
 
   useEffect(() => {
     api
@@ -54,13 +60,14 @@ export default function IdentifyDialog({ onClose, onChanged }) {
       const s = await api.capturePhotos(session.id);
       setPhotos(s.photos);
       // Stay on the photo being worked on; otherwise go to the next one that
-      // still needs doing (newest arrivals first). Finished photos aren't shown.
+      // still needs doing (new arrivals first, in the order they came).
+      // Finished photos aren't shown.
       const fresh = s.photos.filter((p) => !seen.current.has(p.id));
       fresh.forEach((p) => seen.current.add(p.id));
       setSelected((cur) => {
         const current = s.photos.find((p) => p.id === cur);
         if (current && (!current.handled || pinned.current === cur)) return cur;
-        return (fresh.find((p) => !p.handled) ?? oldestOpen(s.photos))?.id ?? null;
+        return (fresh.filter((p) => !p.handled).at(-1) ?? oldestOpen(s.photos))?.id ?? null;
       });
     } catch (err) {
       if (err.status === 404) {
@@ -99,13 +106,40 @@ export default function IdentifyDialog({ onClose, onChanged }) {
     pinned.current = null;
     // Move on to the next photo that still needs doing, or to "waiting".
     setPhotos((list) => list.map((p) => (p.id === photo.id ? { ...p, handled } : p)));
-    setSelected(oldestOpen(photos.filter((p) => p.id !== photo.id))?.id ?? null);
+    setSelected(nextOpen(photo, photos)?.id ?? null);
     poll();
     refreshStats();
     onChanged?.();
   }
 
+  // The photo was cut into pieces: go through them in order, starting with the first.
+  async function splitDone(parent, pieces) {
+    pieces.forEach((p) => seen.current.add(p.id));
+    seen.current.add(parent.id);
+    pinned.current = null;
+    await api.markPhoto(session.id, parent.id, { handled: 'split' }).catch(() => {});
+    setPhotos((list) => [...[...pieces].reverse(), ...list.map((p) => (p.id === parent.id ? { ...p, handled: 'split' } : p))]);
+    setSelected(pieces[0].id);
+    poll();
+  }
+
   const photo = photos.find((p) => p.id === selected);
+
+  // A new whole photo: look for several pieces in it (in this browser).
+  const checkPieces = photo && !photo.parent && !photo.handled && !modes[photo.id] && pieceCounts[photo.id] === undefined;
+  useEffect(() => {
+    if (!checkPieces) return;
+    const { id, image } = photo;
+    countPieces(image).then((n) => setPieceCounts((c) => ({ ...c, [id]: n })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkPieces, photo?.id]);
+  // Pieces and finished photos are always shown on their own (a split photo isn't split twice).
+  const mode = !photo
+    ? null
+    : photo.parent || photo.handled
+      ? 'single'
+      : (modes[photo.id] ?? (checkPieces ? 'checking' : pieceCounts[photo.id] >= 2 ? 'split' : 'single'));
+  const setMode = (m) => setModes((all) => ({ ...all, [photo.id]: m }));
 
   // On a phone the answer is below the camera buttons: show the answer when a
   // photo comes in, and go back up to "Take a photo" once it's been handled.
@@ -116,7 +150,8 @@ export default function IdentifyDialog({ onClose, onChanged }) {
     const t = setTimeout(() => (selected ? mainArea : sideArea).current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
     return () => clearTimeout(t);
   }, [handheld, selected, status]);
-  const openPhotos = photos.filter((p) => !p.handled);
+  // Open photos in the order they're worked through: oldest first, pieces 1, 2, 3…
+  const openPhotos = photos.filter((p) => !p.handled).reverse();
   const donePhotos = photos.filter((p) => p.handled);
   const open = openPhotos.length;
   const pick = (id) => {
@@ -128,7 +163,12 @@ export default function IdentifyDialog({ onClose, onChanged }) {
       <button className={`photo-item ${p.id === selected ? 'active' : ''} ${p.handled ? 'handled' : ''}`} onClick={() => pick(p.id)}>
         <img src={p.image} alt="" />
         <span>
-          {p.status === 'identifying' && <span className="spinner spinner-sm" />}
+          {p.piece && (
+            <span className="tiny">
+              Piece {p.piece} of {p.pieces}
+            </span>
+          )}
+          {(p.status === 'identifying' || p.status === 'queued') && <span className="spinner spinner-sm" />}
           {p.status === 'failed' && <span className="missing-label">Failed</span>}
           {p.status === 'identified' && <span className="photo-guess">{guessLabel(p.result)}</span>}
           {p.handled && <span className="tiny">✓ {HANDLED[p.handled]}</span>}
@@ -203,7 +243,7 @@ export default function IdentifyDialog({ onClose, onChanged }) {
               {open > 0 && !(ownCamera && open === 1) && (
                 <>
                   <div className="small muted">
-                    {open} photo{open === 1 ? '' : 's'} to go
+                    {open} to go
                   </div>
                   <ul className="photo-list">{openPhotos.map(item)}</ul>
                 </>
@@ -226,16 +266,29 @@ export default function IdentifyDialog({ onClose, onChanged }) {
                     {ownCamera
                       ? 'Tap “Take a photo”.'
                       : 'Take a photo with your iPhone, or drop a photo here.'}{' '}
-                    One piece per photo, close up, on a plain background.
+                    Close up, on a plain background. Several pieces in one photo are fine: spread them out
+                    so they don’t touch.
                   </p>
                 </div>
+              ) : mode === 'checking' ? (
+                <Spinner label="Looking for pieces…" />
+              ) : mode === 'split' ? (
+                <SplitView
+                  key={photo.id}
+                  sessionId={session.id}
+                  photo={photo}
+                  onSplit={(pieces) => splitDone(photo, pieces)}
+                  onSingle={() => setMode('single')}
+                />
               ) : (
                 <PhotoResult
                   key={photo.id}
                   photo={photo}
+                  parent={photo.parent ? photos.find((p) => p.id === photo.parent) : null}
                   colors={colors}
                   onRetry={() => api.markPhoto(session.id, photo.id, { retry: true }).then(poll)}
                   onHandled={(handled) => markHandled(photo, handled)}
+                  onSplit={!photo.parent && !photo.handled ? () => setMode('split') : null}
                 />
               )}
             </section>
@@ -249,6 +302,16 @@ export default function IdentifyDialog({ onClose, onChanged }) {
 /** The photo that has waited longest and still needs doing. */
 function oldestOpen(photos) {
   return photos.filter((p) => !p.handled).at(-1) ?? null;
+}
+
+/** After a photo is done: the next piece of the same photo, else the oldest open photo. */
+function nextOpen(done, photos) {
+  const others = photos.filter((p) => p.id !== done.id && !p.handled);
+  if (done.parent) {
+    const siblings = others.filter((p) => p.parent === done.parent).sort((a, b) => a.piece - b.piece);
+    if (siblings.length) return siblings.find((p) => p.piece > done.piece) ?? siblings[0];
+  }
+  return oldestOpen(others);
 }
 
 function PhonePanel({ session, compact }) {
@@ -297,7 +360,7 @@ function predictedColorIds(result, colors) {
     .filter(Boolean);
 }
 
-function PhotoResult({ photo, colors, onRetry, onHandled }) {
+function PhotoResult({ photo, parent, colors, onRetry, onHandled, onSplit }) {
   const { notify } = useApp();
   const result = photo.result;
   const [matchId, setMatchId] = useState(result?.matches?.[0]?.id ?? null);
@@ -392,20 +455,28 @@ function PhotoResult({ photo, colors, onRetry, onHandled }) {
     <div className="photo-result">
       <div className="photo-frame">
         <img src={photo.image} alt="Your photo" />
-        {result?.box && (
-          <div
-            className="photo-box"
-            style={{
-              left: `${result.box.left * 100}%`,
-              top: `${result.box.top * 100}%`,
-              width: `${result.box.width * 100}%`,
-              height: `${result.box.height * 100}%`,
-            }}
-          />
-        )}
+        {result?.box && <div className="photo-box" style={boxStyle(result.box)} />}
       </div>
 
       <div className="photo-answer">
+        {photo.piece && (
+          <div className="piece-context">
+            {parent && (
+              <div className="piece-context-frame">
+                <img src={parent.image} alt="" />
+                <div className="photo-box" style={boxStyle(photo.box)} />
+              </div>
+            )}
+            <strong>
+              Piece {photo.piece} of {photo.pieces}
+            </strong>
+          </div>
+        )}
+        {onSplit && !finished && (
+          <button className="link small split-link" onClick={onSplit}>
+            Several pieces in this photo? Split it
+          </button>
+        )}
         {finished && (
           <div className="note note-good">
             ✓ {HANDLED_LONG[photo.handled]}{' '}
@@ -415,6 +486,7 @@ function PhotoResult({ photo, colors, onRetry, onHandled }) {
           </div>
         )}
         {!finished && photo.status === 'identifying' && <Spinner label="Identifying the piece…" />}
+        {!finished && photo.status === 'queued' && <Spinner label="Waiting its turn to be identified…" />}
         {!finished && photo.status === 'failed' && (
           <div className="note note-error">
             Couldn’t identify this photo: {photo.error}{' '}
@@ -521,3 +593,10 @@ function PhotoResult({ photo, colors, onRetry, onHandled }) {
     </div>
   );
 }
+
+const boxStyle = (b) => ({
+  left: `${b.left * 100}%`,
+  top: `${b.top * 100}%`,
+  width: `${b.width * 100}%`,
+  height: `${b.height * 100}%`,
+});
