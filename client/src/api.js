@@ -44,6 +44,7 @@ export const api = {
   captureSession: (id) => request('POST', '/capture/sessions', id ? { id } : {}),
   capturePhotos: (id) => request('GET', `/capture/sessions/${id}`),
   markPhoto: (id, photoId, body) => request('PATCH', `/capture/sessions/${id}/photos/${photoId}`, body),
+  markPhotos: (id, ids, handled) => request('PATCH', `/capture/sessions/${id}/photos`, { ids, handled }),
   // piece: { parent, box: {left, top, width, height}, piece, pieces } for a piece cut out of a photo.
   uploadPhoto: async (id, blob, piece = null) => {
     const query = piece
