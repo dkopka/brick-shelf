@@ -331,6 +331,13 @@ kbd { font: inherit; font-size: 0.72rem; font-weight: 600; background: #eef0f4; 
   .plan-panel { grid-template-columns: 1fr; gap: 1rem; }
   .board { grid-template-columns: 1fr; }
   .identify, .photo-result { grid-template-columns: 1fr; }
+  .identify { min-height: 0; }
+  .identify-empty { padding: 1.5rem 1rem; }
+  /* Keep the photo small on phones so the answer fits on screen with it. */
+  .photo-frame { width: fit-content; max-width: 100%; margin: 0 auto; }
+  .photo-frame img { width: auto; max-width: 100%; max-height: 30vh; }
+  .modal-backdrop { padding: 0.5rem; }
+  .modal.modal-wide { max-height: calc(100vh - 1rem); padding: 1rem; }
   .grid-sets { grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); }
   .grid-pieces { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }

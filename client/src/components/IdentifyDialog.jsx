@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
-import { guessLabel, shrinkPhoto } from '../photo.js';
+import { guessLabel, isHandheld, shrinkPhoto } from '../photo.js';
 import { BrickImage, ColorDot, ErrorNote, Modal, PieceIds, Spinner, Stepper } from './ui.jsx';
 
 const SESSION_KEY = 'captureSession';
@@ -27,6 +27,13 @@ export default function IdentifyDialog({ onClose, onChanged }) {
   const [colors, setColors] = useState([]);
   const [showDone, setShowDone] = useState(false);
   const fileInput = useRef(null);
+  const cameraInput = useRef(null);
+  const mainArea = useRef(null);
+  const sideArea = useRef(null);
+  // On a phone or tablet, use its own camera; the QR code is for the computer.
+  const [handheld] = useState(isHandheld);
+  const [useOtherPhone, setUseOtherPhone] = useState(false);
+  const ownCamera = handheld && !useOtherPhone;
   const seen = useRef(new Set());
   // A finished photo stays on screen only if it was clicked in the list.
   const pinned = useRef(null);
@@ -99,6 +106,16 @@ export default function IdentifyDialog({ onClose, onChanged }) {
   }
 
   const photo = photos.find((p) => p.id === selected);
+
+  // On a phone the answer is below the camera buttons: show the answer when a
+  // photo comes in, and go back up to "Take a photo" once it's been handled.
+  // Runs again when the answer arrives, because the page has grown by then.
+  const status = photo?.status;
+  useEffect(() => {
+    if (!handheld) return;
+    const t = setTimeout(() => (selected ? mainArea : sideArea).current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    return () => clearTimeout(t);
+  }, [handheld, selected, status]);
   const openPhotos = photos.filter((p) => !p.handled);
   const donePhotos = photos.filter((p) => p.handled);
   const open = openPhotos.length;
@@ -135,11 +152,43 @@ export default function IdentifyDialog({ onClose, onChanged }) {
         {!session && !error && <Spinner />}
         {session && (
           <>
-            <aside className="identify-side">
-              <PhonePanel session={session} compact={photos.length > 0} />
-              <button className="btn btn-sm" onClick={() => fileInput.current.click()} disabled={uploading > 0}>
-                {uploading ? 'Sending…' : '🖼 Choose photos on this Mac'}
-              </button>
+            <aside className="identify-side" ref={sideArea}>
+              {ownCamera ? (
+                <>
+                  <button className="btn btn-primary btn-lg" onClick={() => cameraInput.current.click()} disabled={uploading > 0}>
+                    {uploading ? 'Sending…' : '📷 Take a photo'}
+                  </button>
+                  <button className="btn" onClick={() => fileInput.current.click()} disabled={uploading > 0}>
+                    Choose from photo library
+                  </button>
+                  <input
+                    ref={cameraInput}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    hidden
+                    onChange={(e) => {
+                      upload([...e.target.files]);
+                      e.target.value = '';
+                    }}
+                  />
+                  <button className="link small" onClick={() => setUseOtherPhone(true)}>
+                    Use another phone instead (QR code)
+                  </button>
+                </>
+              ) : (
+                <>
+                  <PhonePanel session={session} compact={photos.length > 0} />
+                  <button className="btn btn-sm" onClick={() => fileInput.current.click()} disabled={uploading > 0}>
+                    {uploading ? 'Sending…' : '🖼 Choose photos on this computer'}
+                  </button>
+                  {handheld && (
+                    <button className="link small" onClick={() => setUseOtherPhone(false)}>
+                      Use this device’s camera
+                    </button>
+                  )}
+                </>
+              )}
               <input
                 ref={fileInput}
                 type="file"
@@ -151,7 +200,7 @@ export default function IdentifyDialog({ onClose, onChanged }) {
                   e.target.value = '';
                 }}
               />
-              {open > 0 && (
+              {open > 0 && !(ownCamera && open === 1) && (
                 <>
                   <div className="small muted">
                     {open} photo{open === 1 ? '' : 's'} to go
@@ -169,12 +218,15 @@ export default function IdentifyDialog({ onClose, onChanged }) {
               )}
             </aside>
 
-            <section className="identify-main">
+            <section className="identify-main" ref={mainArea}>
               {!photo ? (
                 <div className="identify-empty">
                   <h3>{donePhotos.length ? 'All done ✓ Ready for the next piece' : 'Waiting for a photo…'}</h3>
                   <p className="muted">
-                    Take a photo with your iPhone, or drop a photo here. One piece per photo, close up, on a plain background.
+                    {ownCamera
+                      ? 'Tap “Take a photo”.'
+                      : 'Take a photo with your iPhone, or drop a photo here.'}{' '}
+                    One piece per photo, close up, on a plain background.
                   </p>
                 </div>
               ) : (

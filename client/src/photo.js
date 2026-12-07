@@ -31,3 +31,15 @@ export function guessLabel(result) {
   const color = result.colors?.[0]?.name;
   return `${m.name}${color ? ` · ${color}` : ''} (${Math.round((m.score ?? 0) * 100)}%)`;
 }
+
+/**
+ * True on phones and tablets, where the dialog uses the device's own camera
+ * instead of showing a QR code. iPads report themselves as Macs, but have touch.
+ */
+export function isHandheld() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
+  if (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) return true; // iPadOS
+  return Boolean(window.matchMedia?.('(pointer: coarse)').matches && navigator.maxTouchPoints > 0);
+}
