@@ -29,14 +29,15 @@ Keep the page open on the phone and take as many photos as you like. They queue 
 
 ### Many pieces in one photo
 
-You can also photograph a whole pile at once: spread the pieces out on plain paper so they don't touch, and take one photo. The app finds the pieces itself and shows a numbered box around each one:
+You can also photograph a whole pile at once: spread the pieces out on the table so they don't touch, and take one photo from above. A wooden table, uneven light and things at the edge of the photo (books, the edge of the table) are fine. The app finds the pieces itself and draws a box around each one (numbered, unless there are lots):
 
 - **Click (or tap) a box** to leave it out, for example a shadow or a bit of table.
 - **Drag across the photo** to draw a box around a piece it missed.
-- The **Find** slider goes from *only clear pieces* to *faint ones too*. Light grey or white pieces on white paper may need it turned up, or use dark paper for them.
+- The **Find** slider goes from *only clear pieces* to *faint ones too*. Pieces close to the colour of the table (brown or tan on wood, light grey on white paper) are the ones most likely to be missed: turn it up, draw their boxes, or photograph them on a contrasting sheet.
+- Pieces that touch are told apart by colour; two touching pieces of the same colour may get one box.
 - **Identify N pieces separately** cuts the photo into one picture per piece. Each picture is identified on its own and joins the queue as *Piece 1 of N*, *Piece 2 of N*, and so on. **It's one piece** treats the photo as a single piece.
 
-The pieces are found in your browser, without any extra service. Then one request per piece goes to Brickognize, two at a time. If the app treats a photo of several pieces as one piece, use **Several pieces in this photo? Split it**.
+The pieces are found in your browser, without any extra service. Then one request per piece goes to Brickognize, two at a time, so a photo of 80 pieces takes a minute or two to work through. Photos are sent at up to 3000 pixels so that each small piece still has enough detail. If the app treats a photo of several pieces as one piece, use **Several pieces in this photo? Split it**.
 
 With `HOST=0.0.0.0`, anyone on your home network can open the app, so only do this on a network you trust.
 

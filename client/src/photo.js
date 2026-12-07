@@ -1,8 +1,9 @@
 /**
- * Shrinks a camera photo (often 4000+ px) to a size that's quick to send and
- * plenty for recognition, and turns it into a JPEG (iPhones may give HEIC).
+ * Shrinks a camera photo (often 4000+ px) to a size that's quick to send,
+ * and turns it into a JPEG (iPhones may give HEIC). Big enough that each
+ * piece in a photo of a whole pile still has enough detail to be recognised.
  */
-export async function shrinkPhoto(file, maxSide = 1600) {
+export async function shrinkPhoto(file, maxSide = 3000) {
   const url = URL.createObjectURL(file);
   try {
     const img = await loadImage(url).catch(() => {

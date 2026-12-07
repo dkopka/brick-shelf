@@ -8,10 +8,21 @@ import { ErrorNote, Spinner } from './ui.jsx';
 // Loaded photos and their small copies, so each photo is read only once.
 const cache = new Map();
 
-/** Loads a photo and finds the pieces in it at the given sensitivity. */
+/**
+ * Loads a photo, ready to find the pieces in it: boxesAt(sensitivity) gives
+ * the boxes, worked out once per setting (it takes a moment on a big photo).
+ */
 export function analysePhoto(url) {
   if (!cache.has(url)) {
-    const job = loadImage(url).then((img) => ({ img, pixels: pixelsOf(img, SEGMENT_SIDE) }));
+    const job = loadImage(url).then((img) => {
+      const pixels = pixelsOf(img, SEGMENT_SIDE);
+      const found = new Map();
+      const boxesAt = (sensitivity) => {
+        if (!found.has(sensitivity)) found.set(sensitivity, segment(pixels, { sensitivity }));
+        return found.get(sensitivity);
+      };
+      return { img, boxesAt };
+    });
     job.catch(() => cache.delete(url));
     cache.set(url, job);
     while (cache.size > 12) cache.delete(cache.keys().next().value);
@@ -22,12 +33,13 @@ export function analysePhoto(url) {
 /** How many pieces the photo seems to hold (0 if it can't be read). */
 export async function countPieces(url) {
   try {
-    return segment((await analysePhoto(url)).pixels).length;
+    return (await analysePhoto(url)).boxesAt(DEFAULT_SENSITIVITY).length;
   } catch {
     return 0;
   }
 }
 
+const DEFAULT_SENSITIVITY = 0.5;
 const MIN_DRAWN = 0.02; // a drawn box must be at least 2% of the photo each way
 
 /**
@@ -38,7 +50,9 @@ const MIN_DRAWN = 0.02; // a drawn box must be at least 2% of the photo each way
 export default function SplitView({ sessionId, photo, onSplit, onSingle }) {
   const [loaded, setLoaded] = useState(null);
   const [error, setError] = useState(null);
-  const [sensitivity, setSensitivity] = useState(0.5);
+  const [sensitivity, setSensitivity] = useState(DEFAULT_SENSITIVITY);
+  // The slider position used: it's applied once the slider stops moving.
+  const [applied, setApplied] = useState(DEFAULT_SENSITIVITY);
   const [left, setLeft] = useState(() => new Set()); // boxes left out, by number
   const [drawn, setDrawn] = useState([]);
   const [drag, setDrag] = useState(null);
@@ -55,8 +69,18 @@ export default function SplitView({ sessionId, photo, onSplit, onSingle }) {
     };
   }, [photo.image]);
 
-  const found = useMemo(() => (loaded ? segment(loaded.pixels, { sensitivity }) : []), [loaded, sensitivity]);
+  useEffect(() => {
+    if (sensitivity === applied) return;
+    const t = setTimeout(() => {
+      setApplied(sensitivity);
+      setLeft(new Set());
+    }, 250);
+    return () => clearTimeout(t);
+  }, [sensitivity, applied]);
+
+  const found = useMemo(() => (loaded ? loaded.boxesAt(applied) : []), [loaded, applied]);
   const boxes = [...found.filter((_, i) => !left.has(i)), ...drawn];
+  const many = found.length + drawn.length > 30; // too many to number: outlines only
 
   // Where the pointer is on the photo, as fractions.
   const at = (e) => {
@@ -107,7 +131,7 @@ export default function SplitView({ sessionId, photo, onSplit, onSingle }) {
     <div className="photo-result split">
       <div
         ref={frame}
-        className={`photo-frame split-frame ${sending ? '' : 'drawable'}`}
+        className={`photo-frame split-frame ${sending ? '' : 'drawable'} ${many ? 'many' : ''}`}
         onPointerDown={(e) => {
           if (sending || !loaded || e.button > 0) return;
           const p = at(e);
@@ -171,7 +195,7 @@ export default function SplitView({ sessionId, photo, onSplit, onSingle }) {
           <>
             <h3>{boxes.length === 1 ? '1 piece in this photo' : `${boxes.length} pieces in this photo`}</h3>
             <p className="small muted">
-              Each numbered box is sent to be identified on its own. {touch ? 'Tap' : 'Click'} a box to leave it out (a
+              Each {many ? '' : 'numbered '}box is sent to be identified on its own. {touch ? 'Tap' : 'Click'} a box to leave it out (a
               shadow, a bit of table); drag across the photo to draw a box around a piece that was missed.
             </p>
             <label className="small split-sensitivity">
@@ -184,10 +208,7 @@ export default function SplitView({ sessionId, photo, onSplit, onSingle }) {
                 step="0.05"
                 value={sensitivity}
                 disabled={Boolean(sending)}
-                onChange={(e) => {
-                  setSensitivity(Number(e.target.value));
-                  setLeft(new Set());
-                }}
+                onChange={(e) => setSensitivity(Number(e.target.value))}
               />
               <span className="muted">faint ones too</span>
             </label>
