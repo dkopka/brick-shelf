@@ -548,7 +548,10 @@ function PhotoResult({ photo, group, parent, colors, keys, onRetry, onHandled, o
     if (!matchId && result?.matches?.[0]) setMatchId(result.matches[0].id);
   }, [result, matchId]);
 
-  const predicted = useMemo(() => predictedColorIds(result, colors), [result, colors]);
+  // The list is checked for news every 1.5 s, and each check brings a new copy
+  // of the result: depend on what it says, not on the copy.
+  const colorGuess = JSON.stringify(result?.colors ?? []);
+  const predicted = useMemo(() => predictedColorIds({ colors: JSON.parse(colorGuess) }, colors), [colorGuess, colors]);
 
   // Load the colours this part comes in (and which sets need it).
   useEffect(() => {
@@ -577,10 +580,14 @@ function PhotoResult({ photo, group, parent, colors, keys, onRetry, onHandled, o
     return [...list].sort((a, b) => score(a) - score(b));
   }, [lookup, predicted]);
 
+  // Start on the predicted colour, but keep a colour picked by hand while it's still on offer.
   useEffect(() => {
     if (!variants.length) return setVariantKey(null);
-    const best = variants.find((c) => predicted.some((p) => p.color_id === c.color_id)) ?? variants[0];
-    setVariantKey(keyOf(best));
+    setVariantKey((cur) => {
+      if (cur && variants.some((c) => keyOf(c) === cur)) return cur;
+      const best = variants.find((c) => predicted.some((p) => p.color_id === c.color_id)) ?? variants[0];
+      return keyOf(best);
+    });
   }, [variants, predicted]);
 
   const variant = variants.find((c) => keyOf(c) === variantKey);
