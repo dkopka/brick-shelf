@@ -68,3 +68,24 @@ CREATE TABLE IF NOT EXISTS orphans (
 );
 CREATE INDEX IF NOT EXISTS idx_orphans_element    ON orphans(element_id);
 CREATE INDEX IF NOT EXISTS idx_orphans_part_color ON orphans(part_num, color_id);
+
+-- Prices of a set number (shared by every copy of that set), looked up from
+-- Brickset (LEGO's retail price at launch) and BrickLink (sold in the last 6 months).
+CREATE TABLE IF NOT EXISTS set_prices (
+  set_num           TEXT PRIMARY KEY,
+  retail_us         REAL,                    -- USD
+  retail_uk         REAL,                    -- GBP
+  retail_ca         REAL,                    -- CAD
+  retail_de         REAL,                    -- EUR
+  launched          TEXT,                    -- first on sale at LEGO, yyyy-mm-dd
+  retail_checked_at TEXT,
+  retail_error      TEXT,
+  market_currency   TEXT,
+  market_region     TEXT,
+  new_avg           REAL,                    -- average sold price, new
+  new_sold          INTEGER,                 -- how many sold new
+  used_avg          REAL,
+  used_sold         INTEGER,
+  market_checked_at TEXT,
+  market_error      TEXT
+);

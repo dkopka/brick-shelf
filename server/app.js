@@ -4,10 +4,12 @@ import path from 'node:path';
 import { getSetting } from './db.js';
 import { createBrickognize } from './brickognize.js';
 import { createCaptureStore } from './capture.js';
+import { createBrickLink, createBrickset } from './prices.js';
 import { createRebrickable } from './rebrickable.js';
 import { captureRouter } from './routes/capture.js';
 import { API_KEY_SETTING, catalogRouter } from './routes/catalog.js';
 import { orphansRouter } from './routes/orphans.js';
+import { createPriceUpdater, PRICE_KEYS, pricesRouter } from './routes/prices.js';
 import { setsRouter } from './routes/sets.js';
 
 export function createApp({
@@ -20,6 +22,8 @@ export function createApp({
   minIntervalMs,
   captureDir,
   brickognizeUrl,
+  bricksetBase,
+  bricklinkBase,
   listen = { host: '127.0.0.1', port: 3001 },
 }) {
   const brickognize = createBrickognize({ baseUrl: brickognizeUrl });
@@ -30,6 +34,17 @@ export function createApp({
     getApiKey: () => envApiKey || getSetting(db, API_KEY_SETTING) || '',
     minIntervalMs,
   });
+  const brickset = createBrickset({ baseUrl: bricksetBase, getKey: () => getSetting(db, PRICE_KEYS.brickset) || '' });
+  const bricklink = createBrickLink({
+    baseUrl: bricklinkBase,
+    getCreds: () => ({
+      consumerKey: getSetting(db, PRICE_KEYS.consumerKey),
+      consumerSecret: getSetting(db, PRICE_KEYS.consumerSecret),
+      token: getSetting(db, PRICE_KEYS.token),
+      tokenSecret: getSetting(db, PRICE_KEYS.tokenSecret),
+    }),
+  });
+  const prices = createPriceUpdater({ db, brickset, bricklink });
 
   const app = express();
   app.disable('x-powered-by');
@@ -37,7 +52,8 @@ export function createApp({
 
   const api = express.Router();
   api.get('/health', (req, res) => res.json({ ok: true }));
-  api.use(setsRouter({ db, catalog, images }));
+  api.use(setsRouter({ db, catalog, images, prices }));
+  api.use(pricesRouter({ db, brickset, bricklink, updater: prices }));
   api.use(orphansRouter({ db }));
   api.use(catalogRouter({ db, catalog, images, envApiKey }));
   api.use(captureRouter({ store: capture, catalog, listen, clientReady }));

@@ -65,6 +65,12 @@ export const api = {
   settings: () => request('GET', '/settings'),
   saveSettings: (body) => request('PUT', '/settings', body),
   testSettings: () => request('POST', '/settings/test'),
+  priceSettings: () => request('GET', '/prices/settings'),
+  savePriceSettings: (body) => request('PUT', '/prices/settings', body),
+  testPrices: (service) => request('POST', '/prices/settings/test', { service }),
+  lookUpPrices: (setId) => request('POST', `/sets/${setId}/prices`),
+  updatePrices: (all = false) => request('POST', '/prices/update', { all }),
+  priceUpdate: () => request('GET', '/prices/update'),
 };
 
 /** Pictures go through our server, which downloads them once and keeps them on disk. */

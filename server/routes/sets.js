@@ -5,6 +5,8 @@ import { normalizeSetNum } from '../rebrickable.js';
 
 const SET_SUMMARY_SQL = `
   SELECT s.*,
+    pr.retail_us, pr.retail_uk, pr.retail_ca, pr.retail_de, pr.launched, pr.retail_checked_at, pr.retail_error,
+    pr.market_currency, pr.new_avg, pr.new_sold, pr.used_avg, pr.used_sold, pr.market_checked_at, pr.market_error,
     COALESCE(SUM(CASE WHEN p.is_spare = 0 THEN p.missing_qty END), 0)               AS missing_count,
     COUNT(CASE WHEN p.is_spare = 0 AND p.missing_qty > 0 THEN 1 END)                AS missing_kinds,
     COALESCE(SUM(CASE WHEN p.is_spare = 0 THEN p.quantity END), 0)                  AS inventory_count,
@@ -12,6 +14,7 @@ const SET_SUMMARY_SQL = `
        AND EXISTS (SELECT 1 FROM orphans o WHERE ${ORPHAN_MATCHES_PART}))           AS orphan_hits
   FROM sets s
   LEFT JOIN set_parts p ON p.set_id = s.id
+  LEFT JOIN set_prices pr ON pr.set_num = s.set_num
 `;
 
 export const STAGES = ['todo', 'counting', 'done'];
@@ -33,7 +36,7 @@ const STAGE_SQL = `
   done_at    = CASE WHEN @stage = 'done' THEN COALESCE(done_at, datetime('now')) ELSE NULL END,
   updated_at = datetime('now')`;
 
-export function setsRouter({ db, catalog, images }) {
+export function setsRouter({ db, catalog, images, prices }) {
   const r = Router();
 
   const getSummary = (id) => withStatus(db.prepare(`${SET_SUMMARY_SQL} WHERE s.id = ? GROUP BY s.id`).get(id));
@@ -80,6 +83,8 @@ export function setsRouter({ db, catalog, images }) {
     })();
 
     images?.prefetch([found.set.image_url, ...found.parts.map((p) => p.image_url)]);
+    // Look its price up in the background; the set page shows it once it's there.
+    prices?.lookUpLater(setNum);
     res.status(201).json(getSummary(id));
   });
 

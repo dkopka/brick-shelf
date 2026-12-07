@@ -53,6 +53,17 @@ Without the iPhone, **Choose photos on this computer** (or dragging photos onto 
 
 If you open the app itself on a phone or tablet (e.g. `http://<mac-ip>:3001` on an iPad), **📷 Identify piece** uses that device's own camera: tap **Take a photo** instead of scanning a QR code. **Use another phone instead** brings the QR code back.
 
+## Set prices
+
+Each set can show two prices, from two free services:
+
+- **At LEGO**: what the set cost at LEGO when it came out (US, UK, Canada and Germany), from [Brickset](https://brickset.com). Create a free account and [request an API key](https://brickset.com/tools/webservices/requestkey). A key allows about 100 lookups a day; with more sets, the rest get their price the next day.
+- **Sells new / used**: the average price the set sold for on [BrickLink](https://www.bricklink.com) in the last 6 months, new and used, in the currency you choose. You can count sales from stores everywhere or from one region, e.g. Europe. On BrickLink's API registration page you get a *consumer key* and *consumer secret*. Then register the IP address your computer uses on the internet to get an *access token* and *token secret*: BrickLink only answers calls from that address. If your address changes, the app says so and names the new one to register.
+
+Enter the keys under **Settings → Set prices**, where **Test it** checks them. Prices are looked up when you add a set. **↻ Update prices** on the collection page looks up any set without a price, or with prices older than a week (or in another currency than the one chosen). The collection page shows each set's price and the total: what the sets cost at LEGO, and roughly what they're worth today (sold used, or new where none sold used). Sort by **Highest value** to see the most valuable sets first.
+
+The BrickLink price is for a complete set; sets with missing pieces are worth less.
+
 ## Requirements
 
 - [Node.js](https://nodejs.org) **20.19 or newer** (22 LTS recommended).
@@ -127,16 +138,18 @@ server/                 Express API (Node.js)
   rebrickable.js        Rebrickable API client (rate-limited, paginated)
   images.js             downloads and caches pictures on disk
   brickognize.js        piece recognition from photos
+  prices.js             Brickset (LEGO prices) and BrickLink (sales, OAuth 1.0 signed) clients
   capture.js            photo sessions (iPhone → Mac), identified two at a time
   routes/sets.js        sets, inventories, missing pieces, stats
   routes/orphans.js     orphan pieces and "put one back"
   routes/catalog.js     piece lookup, image proxy, settings
+  routes/prices.js      price keys, looking prices up, "update all prices" in the background
 client/                 React frontend (Vite)
   src/pages/            Collection, Board, Set, Missing pieces, Orphan pieces, Settings, Capture (phone)
   src/plan.js           weekly plan, pace and finish-date maths for the board
   src/segment.js        finds the separate pieces in a photo of many pieces
   src/components/       shared UI pieces
-test/                   API tests against fake Rebrickable and Brickognize servers, piece-finding tests
+test/                   API tests against fake Rebrickable, Brickognize, Brickset and BrickLink servers, piece-finding tests
 data/                   created on first run: brick-shelf.db, images/, captures/ (not in git)
 ```
 
@@ -147,7 +160,8 @@ SQLite file `data/brick-shelf.db`:
 - **sets**: one row per set we own: set number, name, year, theme, piece count, picture, owner, notes, and the counting stage (`todo`, `counting`, `done`) with its position on the board and when counting started and finished. The same set can be added twice if you own two copies.
 - **set_parts**: the set's inventory: part number, element ID, colour, quantity, spare flag, picture and **missing_qty**.
 - **orphans**: loose pieces: element ID and/or part number, colour, quantity, where they're kept.
-- **settings**: the API key, when it's entered in the app, and the weekly plan.
+- **set_prices**: per set number (shared by copies): LEGO prices from Brickset, BrickLink's average sold prices new and used with the currency, when each was looked up, and why a lookup failed.
+- **settings**: the API keys, when they're entered in the app, the price currency and region, and the weekly plan.
 
 Databases from older versions are upgraded automatically on start: existing sets become *To count*, except sets that already have missing pieces marked, which become *Counting*.
 
@@ -178,6 +192,10 @@ An orphan matches a missing piece when it has the same **element ID**, or the sa
 | PATCH | `/api/capture/sessions/:id/photos` | several at once: `{ ids: [...], handled }` |
 | GET | `/api/catalog/colors` | all colours, with their BrickLink ids |
 | GET | `/api/stats` | totals for the header |
+| GET / PUT | `/api/prices/settings` | price keys (shown masked) / `{ bricksetKey?, bricklink?: { consumerKey, consumerSecret, token, tokenSecret } \| null, currency?, region?, retailCountry? }` |
+| POST | `/api/prices/settings/test` | `{ service: 'brickset' \| 'bricklink' }`: check the keys |
+| POST | `/api/sets/:id/prices` | look up this set's prices now |
+| POST / GET | `/api/prices/update` | `{ all? }`: update the collection's prices in the background / progress |
 
 ### Tests
 

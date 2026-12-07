@@ -121,6 +121,15 @@ a.card:hover { text-decoration: none; box-shadow: var(--shadow-lg); transform: t
 .pieces { font-weight: 800; font-size: 1.05rem; }
 .owner { background: #eef2ff; color: #3730a3; border-radius: 999px; padding: 0.1rem 0.6rem; font-size: 0.78rem; font-weight: 600; }
 .set-card.missing { border-color: #fed7aa; }
+.card-price { font-size: 0.8rem; color: var(--muted); margin-top: 0.2rem; }
+.stat-action { border: 0; font: inherit; font-size: 0.92rem; cursor: pointer; color: var(--primary); font-weight: 600; }
+.stat-action:disabled { cursor: default; color: var(--muted); }
+.set-prices { margin-top: 1.1rem; }
+.set-prices h3 { margin: 0 0 -0.5rem; font-size: 1rem; }
+.price-foot { margin: 0.5rem 0 0; }
+.settings-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.5rem 0.8rem; }
+.settings-keys label { display: grid; gap: 0.25rem; min-width: 0; }
+.settings-keys input { width: 100%; box-sizing: border-box; }
 .hint-good { font-size: 0.8rem; color: var(--good); font-weight: 600; }
 
 .badge { display: inline-flex; align-items: center; border-radius: 999px; padding: 0.25rem 0.7rem; font-size: 0.78rem; font-weight: 700; box-shadow: 0 1px 2px rgb(0 0 0 / 8%); }

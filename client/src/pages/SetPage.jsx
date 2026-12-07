@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
+import SetPrices from '../components/SetPrices.jsx';
 import { BrickImage, ColorDot, ErrorNote, PieceIds, STAGE_LABELS, Spinner, StatusBadge, Stepper } from '../components/ui.jsx';
 import { formatDate } from '../plan.js';
 
@@ -113,6 +114,7 @@ export default function SetPage() {
                 : 'Nothing — all there!'}
             </dd>
           </dl>
+          <SetPrices set={set} onUpdated={load} />
           <SetDetailsForm set={set} onSaved={load} />
           <div className="row gap wrap">
             {set.rebrickable_url && (

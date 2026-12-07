@@ -18,5 +18,7 @@ export const config = {
   brickognizeUrl: (process.env.BRICKOGNIZE_URL || 'https://api.brickognize.com').replace(/\/+$/, ''),
   clientDist: path.join(root, 'client', 'dist'),
   rebrickableKey: (process.env.REBRICKABLE_API_KEY || '').trim(),
+  bricksetBase: (process.env.BRICKSET_BASE_URL || 'https://brickset.com/api/v3.asmx').replace(/\/+$/, ''),
+  bricklinkBase: (process.env.BRICKLINK_BASE_URL || 'https://api.bricklink.com/api/store/v1').replace(/\/+$/, ''),
   rebrickableBase: (process.env.REBRICKABLE_BASE_URL || 'https://rebrickable.com/api/v3').replace(/\/+$/, ''),
 };

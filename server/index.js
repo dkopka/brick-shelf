@@ -13,6 +13,8 @@ const app = createApp({
   rebrickableBase: config.rebrickableBase,
   captureDir: config.captureDir,
   brickognizeUrl: config.brickognizeUrl,
+  bricksetBase: config.bricksetBase,
+  bricklinkBase: config.bricklinkBase,
   listen: { host: config.host, port: config.port },
 });
 
