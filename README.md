@@ -29,7 +29,9 @@ Keep the page open on the phone and take as many photos as you like, one piece p
 
 With `HOST=0.0.0.0`, anyone on your home network can open the app, so only do this on a network you trust.
 
-Without the iPhone, **Choose photos on this Mac** (or dragging photos onto the dialog) works the same way.
+Without the iPhone, **Choose photos on this computer** (or dragging photos onto the dialog) works the same way.
+
+If you open the app itself on a phone or tablet (e.g. `http://<mac-ip>:3001` on an iPad), **📷 Identify piece** uses that device's own camera: tap **Take a photo** instead of scanning a QR code. **Use another phone instead** brings the QR code back.
 
 ## Requirements
 
