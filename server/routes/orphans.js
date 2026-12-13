@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { mayBeMixedUp } from '../colors.js';
 import { ORPHAN_MATCHES_PART, orphanMatchesPart } from '../db.js';
 import { HttpError, intParam, optText } from '../http.js';
 import { legoElementImage } from '../rebrickable.js';
@@ -100,17 +101,24 @@ export function orphansRouter({ db }) {
   });
 
   // Found it! Move orphan piece(s) back into a set that is missing them.
+  // { otherColour: true }: the orphan's colour was misread, it's the set's piece after all
+  // (allowed for the same part in a similar colour, or with no colour recorded).
   r.post('/orphans/:id/use', (req, res) => {
     const orphanId = intParam(req.params.id, 'orphan id');
     const setPartId = intParam(req.body?.setPartId, 'setPartId');
     const wanted = req.body?.quantity == null ? 1 : intParam(req.body.quantity, 'quantity');
+    const otherColour = req.body?.otherColour === true;
 
     const result = db.transaction(() => {
       const o = db.prepare('SELECT * FROM orphans WHERE id = ?').get(orphanId);
       const p = db.prepare('SELECT * FROM set_parts WHERE id = ?').get(setPartId);
       if (!o) throw new HttpError(404, 'Orphan piece not found');
       if (!p) throw new HttpError(404, 'Set piece not found');
-      if (!orphanMatchesPart(o, p)) throw new HttpError(400, 'That orphan is not the same piece');
+      const sameIfRecoloured =
+        otherColour &&
+        o.part_num?.toLowerCase() === p.part_num?.toLowerCase() &&
+        (o.color_id == null || mayBeMixedUp(o.color_rgb, p.color_rgb));
+      if (!orphanMatchesPart(o, p) && !sameIfRecoloured) throw new HttpError(400, 'That orphan is not the same piece');
       const n = Math.min(wanted, o.quantity, p.missing_qty);
       if (n <= 0) throw new HttpError(400, 'Nothing to move: the set is not missing this piece');
       db.prepare('UPDATE set_parts SET missing_qty = missing_qty - ? WHERE id = ?').run(n, p.id);

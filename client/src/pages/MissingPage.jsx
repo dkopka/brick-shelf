@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
+import SimilarColours from '../components/SimilarColours.jsx';
 import { BrickImage, ColorDot, EmptyState, ErrorNote, PieceIds, Spinner } from '../components/ui.jsx';
 
 export default function MissingPage() {
@@ -18,7 +19,7 @@ export default function MissingPage() {
   const groups = useMemo(() => {
     const map = new Map();
     for (const r of rows ?? []) {
-      if (onlyOrphans && !r.orphan_qty) continue;
+      if (onlyOrphans && !r.orphan_qty && !r.similar?.length) continue;
       if (!map.has(r.set_id)) map.set(r.set_id, { set_id: r.set_id, set_num: r.set_num, set_name: r.set_name, image: r.set_image_url, owner: r.owner, rows: [] });
       map.get(r.set_id).rows.push(r);
     }
@@ -27,10 +28,12 @@ export default function MissingPage() {
 
   const total = (rows ?? []).reduce((n, r) => n + r.missing_qty, 0);
   const hits = (rows ?? []).filter((r) => r.orphan_qty > 0).length;
+  const maybe = (rows ?? []).filter((r) => !r.orphan_qty && r.similar?.length).length;
 
-  async function take(r) {
+  // other: an orphan of a similar colour, checked by eye to be this piece.
+  async function take(r, other = null) {
     try {
-      await api.useOrphan(r.orphan_id, r.id, 1);
+      await api.useOrphan(other?.id ?? r.orphan_id, r.id, 1, Boolean(other));
       notify(`Moved ${r.element_id || r.part_num} from the orphan pile into ${r.set_num}`);
     } catch (err) {
       notify(err.message, 'error');
@@ -47,9 +50,16 @@ export default function MissingPage() {
           <p className="muted">
             {rows ? `${total} piece${total === 1 ? '' : 's'} missing across ${groups.length} set${groups.length === 1 ? '' : 's'}.` : ' '}
             {hits > 0 && <strong className="good"> {hits} of them may be in the orphan pile.</strong>}
+            {maybe > 0 && (
+              <span>
+                {' '}
+                {maybe} {hits > 0 ? 'more' : 'of them'} may be there in a similar colour: check{' '}
+                {maybe === 1 ? 'it' : 'them'} by eye.
+              </span>
+            )}
           </p>
         </div>
-        {hits > 0 && (
+        {hits + maybe > 0 && (
           <label className="toggle">
             <input type="checkbox" checked={onlyOrphans} onChange={(e) => setOnlyOrphans(e.target.checked)} /> Only show
             pieces in the orphan pile
@@ -97,6 +107,7 @@ export default function MissingPage() {
                       ★ {r.orphan_qty} in the orphan pile — use one
                     </button>
                   )}
+                  <SimilarColours part={r} onUse={(o) => take(r, o)} />
                 </div>
               </div>
             ))}

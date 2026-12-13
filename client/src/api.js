@@ -40,7 +40,9 @@ export const api = {
   addOrphan: (body) => request('POST', '/orphans', body),
   updateOrphan: (id, body) => request('PATCH', `/orphans/${id}`, body),
   deleteOrphan: (id) => request('DELETE', `/orphans/${id}`),
-  useOrphan: (id, setPartId, quantity = 1) => request('POST', `/orphans/${id}/use`, { setPartId, quantity }),
+  // otherColour: the orphan is this piece, its colour was misread.
+  useOrphan: (id, setPartId, quantity = 1, otherColour = false) =>
+    request('POST', `/orphans/${id}/use`, { setPartId, quantity, ...(otherColour ? { otherColour } : {}) }),
   captureSession: (id) => request('POST', '/capture/sessions', id ? { id } : {}),
   capturePhotos: (id) => request('GET', `/capture/sessions/${id}`),
   markPhoto: (id, photoId, body) => request('PATCH', `/capture/sessions/${id}/photos/${photoId}`, body),

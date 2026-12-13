@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { similarOrphanFinder } from '../colors.js';
 import { ORPHAN_MATCHES_PART, getSetting, setSetting } from '../db.js';
 import { HttpError, intParam, optText } from '../http.js';
 import { normalizeSetNum } from '../rebrickable.js';
@@ -35,6 +36,9 @@ const STAGE_SQL = `
 
 export function setsRouter({ db, catalog, images }) {
   const r = Router();
+  // Missing pieces get the orphans that may be them in a colour that was misread.
+  const similarOrphans = similarOrphanFinder(db);
+  const withSimilar = (p) => (p.missing_qty > 0 ? { ...p, similar: similarOrphans(p) } : p);
 
   const getSummary = (id) => withStatus(db.prepare(`${SET_SUMMARY_SQL} WHERE s.id = ? GROUP BY s.id`).get(id));
   const mustGetSet = (id) => {
@@ -94,7 +98,8 @@ export function setsRouter({ db, catalog, images }) {
          WHERE p.set_id = ?
          ORDER BY p.is_spare, p.color_name COLLATE NOCASE, p.part_name COLLATE NOCASE`,
       )
-      .all(set.id);
+      .all(set.id)
+      .map(withSimilar);
     res.json({ ...set, parts });
   });
 
@@ -188,7 +193,8 @@ export function setsRouter({ db, catalog, images }) {
          WHERE p.missing_qty > 0
          ORDER BY s.name COLLATE NOCASE, s.id, p.is_spare, p.color_name, p.part_name`,
       )
-      .all();
+      .all()
+      .map(withSimilar);
     res.json(rows);
   });
 

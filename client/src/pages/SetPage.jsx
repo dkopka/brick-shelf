@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
+import SimilarColours from '../components/SimilarColours.jsx';
 import { BrickImage, ColorDot, ErrorNote, PieceIds, STAGE_LABELS, Spinner, StatusBadge, Stepper } from '../components/ui.jsx';
 import { formatDate } from '../plan.js';
 
@@ -34,10 +35,11 @@ export default function SetPage() {
     [load, refreshStats, notify],
   );
 
+  // otherOrphan: a piece of a similar colour, checked by eye to be this one.
   const takeOrphan = useCallback(
-    async (part) => {
+    async (part, otherOrphan = null) => {
       try {
-        await api.useOrphan(part.orphan_id, part.id, 1);
+        await api.useOrphan(otherOrphan?.id ?? part.orphan_id, part.id, 1, Boolean(otherOrphan));
         notify(`Took ${part.element_id || part.part_num} from the orphan pile`);
       } catch (err) {
         notify(err.message, 'error');
@@ -357,6 +359,7 @@ function PieceTile({ part: p, onMissing, onUseOrphan }) {
           ) : (
             <div className="muted small">{p.orphan_qty} more in the orphan pile</div>
           ))}
+        <SimilarColours part={p} onUse={(o) => onUseOrphan(p, o)} />
       </div>
     </div>
   );
