@@ -163,6 +163,23 @@ a.card:hover { text-decoration: none; box-shadow: var(--shadow-lg); transform: t
 .piece-card.is-needed { border-color: #facc15; }
 .orphan-hit { border: 0; background: var(--good-bg); color: var(--good); font: inherit; font-size: 0.8rem; font-weight: 700; padding: 0.4rem 0.5rem; border-radius: 8px; cursor: pointer; text-align: left; }
 .orphan-hit:hover { background: #fdeba6; }
+/* ---------- orphan groups (same part in look-alike colours) ---------- */
+.toolbar-filters { margin-top: -0.5rem; }
+.group-card { box-shadow: 4px 4px 0 -1px var(--card), 4px 4px 0 0 var(--line), var(--shadow); }
+.group-media { width: 100%; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; font: inherit; padding: 0; }
+.group-pic { position: absolute; width: 62%; height: 62%; display: grid; place-items: center; }
+.group-pic .brick-img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.group-pic-1-0 { inset: 19%; }
+.group-pic-2-0 { left: 6%; top: 8%; }
+.group-pic-2-1 { right: 6%; bottom: 6%; }
+.group-pic-3-0 { left: 4%; top: 6%; }
+.group-pic-3-1 { right: 4%; top: 22%; }
+.group-pic-3-2 { left: 20%; bottom: 2%; }
+.group-colours { list-style: none; margin: 0.15rem 0 0.3rem; padding: 0; display: grid; gap: 0.15rem; font-size: 0.85rem; }
+.group-open { margin-top: 0.5rem; width: 100%; }
+.group-open-panel { grid-column: 1 / -1; border: 2px dashed var(--line); border-radius: var(--radius); padding: 0.75rem; background: #fafbfd; }
+.group-open-panel > header { margin-bottom: 0.75rem; align-items: center; }
+.warn { color: var(--warn); font-weight: 600; }
 .similar { margin-top: 0.4rem; font-size: 0.8rem; }
 .similar-head { width: 100%; border: 1px dashed #f59e0b; background: #fffbeb; color: #92400e; font: inherit; font-weight: 600; padding: 0.35rem 0.5rem; border-radius: 8px; cursor: pointer; text-align: left; }
 .similar-list { list-style: none; margin: 0.3rem 0 0; padding: 0; display: grid; gap: 0.3rem; }

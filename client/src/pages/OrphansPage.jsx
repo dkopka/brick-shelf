@@ -5,13 +5,73 @@ import { useApp } from '../App.jsx';
 import IdentifyDialog from '../components/IdentifyDialog.jsx';
 import { BrickImage, ColorDot, EmptyState, ErrorNote, PieceIds, Spinner, Stepper } from '../components/ui.jsx';
 
+// Sorting never uses "last changed": changing a count must not move the tile.
+const SORTS = {
+  added: { label: 'Newest first', fn: (a, b) => cmp(b.created_at, a.created_at) || b.id - a.id },
+  oldest: { label: 'Oldest first', fn: (a, b) => cmp(a.created_at, b.created_at) || a.id - b.id },
+  part: { label: 'Part number', fn: (a, b) => cmp(a.part_num, b.part_num) || cmp(a.color_name, b.color_name) || a.id - b.id },
+  name: { label: 'Name', fn: (a, b) => cmp(a.part_name, b.part_name) || cmp(a.color_name, b.color_name) || a.id - b.id },
+  colour: { label: 'Colour', fn: (a, b) => cmp(a.color_name, b.color_name) || cmp(a.part_name, b.part_name) || a.id - b.id },
+  place: { label: 'Where it’s kept', fn: (a, b) => cmp(a.location, b.location) || cmp(a.part_name, b.part_name) || a.id - b.id },
+  count: { label: 'Most pieces', fn: (a, b) => b.quantity - a.quantity || cmp(a.part_name, b.part_name) || a.id - b.id },
+};
+const NONE = '\u0000none';
+const VIEW_DEFAULTS = { sort: 'added', colour: '', place: '', neededOnly: false, grouped: true };
+
+// Empty values last; numbers inside text compared as numbers (3001 after 302).
+function cmp(a, b) {
+  if (!a && !b) return 0;
+  if (!a) return 1;
+  if (!b) return -1;
+  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+}
+
+function loadView() {
+  try {
+    const v = { ...VIEW_DEFAULTS, ...JSON.parse(localStorage.getItem('orphanView') || '{}') };
+    return SORTS[v.sort] ? v : { ...v, sort: VIEW_DEFAULTS.sort };
+  } catch {
+    return VIEW_DEFAULTS;
+  }
+}
+
+const isNeeded = (o) => o.needed_by.length > 0 || o.maybe_for?.length > 0;
+
+/** A group of orphans as one item that sorts like a single piece. */
+function asGroup(key, members) {
+  const sorted = [...members].sort((a, b) => cmp(a.color_name, b.color_name) || cmp(a.location, b.location) || a.id - b.id);
+  const newest = [...members].sort(SORTS.added.fn)[0];
+  const oldest = [...members].sort(SORTS.oldest.fn)[0];
+  return {
+    key,
+    members: sorted,
+    id: Math.min(...members.map((o) => o.id)),
+    part_num: sorted[0].part_num,
+    part_name: sorted.find((o) => o.part_name)?.part_name ?? null,
+    color_name: sorted[0].color_name,
+    location: sorted.find((o) => o.location)?.location ?? null,
+    quantity: members.reduce((n, o) => n + o.quantity, 0),
+    created_at: newest.created_at,
+    first_added: oldest.created_at,
+  };
+}
+
 export default function OrphansPage() {
   const { refreshStats, notify } = useApp();
   const [orphans, setOrphans] = useState(null);
   const [error, setError] = useState(null);
   const [query, setQuery] = useState('');
-  const [neededOnly, setNeededOnly] = useState(false);
+  const [view, setView] = useState(loadView);
+  const [open, setOpen] = useState(() => new Set());
   const [identifying, setIdentifying] = useState(false);
+  const { sort, colour, place, neededOnly, grouped } = view;
+
+  const set = (patch) =>
+    setView((v) => {
+      const next = { ...v, ...patch };
+      localStorage.setItem('orphanView', JSON.stringify(next));
+      return next;
+    });
 
   const load = useCallback(() => api.orphans().then(setOrphans, setError), []);
   useEffect(() => {
@@ -23,10 +83,15 @@ export default function OrphansPage() {
     refreshStats();
   }, [load, refreshStats]);
 
+  const colours = useMemo(() => countBy(orphans, (o) => (o.color_id == null ? NONE : o.color_name)), [orphans]);
+  const places = useMemo(() => countBy(orphans, (o) => o.location || NONE), [orphans]);
+
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (orphans ?? [])
-      .filter((o) => !neededOnly || o.needed_by.length)
+      .filter((o) => !neededOnly || isNeeded(o))
+      .filter((o) => !colour || (colour === NONE ? o.color_id == null : o.color_id != null && o.color_name === colour))
+      .filter((o) => !place || (place === NONE ? !o.location : o.location === place))
       .filter(
         (o) =>
           !q ||
@@ -34,11 +99,33 @@ export default function OrphansPage() {
             (v) => v && String(v).toLowerCase().includes(q),
           ),
       );
-  }, [orphans, query, neededOnly]);
+  }, [orphans, query, neededOnly, colour, place]);
+
+  const items = useMemo(() => {
+    if (!grouped) return [...shown].sort(SORTS[sort].fn);
+    const byGroup = new Map();
+    for (const o of shown) {
+      const k = o.group ?? `id:${o.id}`;
+      byGroup.set(k, [...(byGroup.get(k) ?? []), o]);
+    }
+    return [...byGroup]
+      .map(([k, members]) => (members.length === 1 ? members[0] : asGroup(k, members)))
+      .sort(SORTS[sort].fn);
+  }, [shown, grouped, sort]);
+
+  const toggle = (key) =>
+    setOpen((cur) => {
+      const next = new Set(cur);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
 
   const pieces = (orphans ?? []).reduce((n, o) => n + o.quantity, 0);
   const neededCount = (orphans ?? []).filter((o) => o.needed_by.length).length;
+  const maybeCount = (orphans ?? []).filter((o) => !o.needed_by.length && o.maybe_for?.length).length;
   const exact = query.trim() && shown.some((o) => o.element_id === query.trim() || o.part_num === query.trim());
+  const filtered = Boolean(query.trim() || colour || place || neededOnly);
 
   return (
     <>
@@ -48,6 +135,12 @@ export default function OrphansPage() {
           <p className="muted">
             Loose pieces we found but couldn’t place. {orphans && `${pieces} piece${pieces === 1 ? '' : 's'} of ${orphans.length} kind${orphans.length === 1 ? '' : 's'}.`}
             {neededCount > 0 && <strong className="good"> {neededCount} kind{neededCount === 1 ? ' is' : 's are'} missing from a set!</strong>}
+            {maybeCount > 0 && (
+              <span>
+                {' '}
+                {maybeCount} more may be, in a similar colour: check {maybeCount === 1 ? 'it' : 'them'} by eye.
+              </span>
+            )}
           </p>
         </div>
         <button className="btn btn-primary btn-lg" onClick={() => setIdentifying(true)}>
@@ -66,10 +159,51 @@ export default function OrphansPage() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+      </section>
+      <section className="toolbar toolbar-filters">
+        <select value={colour} onChange={(e) => set({ colour: e.target.value })} aria-label="Colour">
+          <option value="">All colours</option>
+          {colours.map(([name, n]) => (
+            <option key={name} value={name}>
+              {name === NONE ? 'Colour not checked' : name} ({n})
+            </option>
+          ))}
+        </select>
+        {places.length > 1 || places[0]?.[0] !== NONE ? (
+          <select value={place} onChange={(e) => set({ place: e.target.value })} aria-label="Where it’s kept">
+            <option value="">Kept anywhere</option>
+            {places.map(([name, n]) => (
+              <option key={name} value={name}>
+                {name === NONE ? 'Place not recorded' : name} ({n})
+              </option>
+            ))}
+          </select>
+        ) : null}
+        <select value={sort} onChange={(e) => set({ sort: e.target.value })} aria-label="Sort">
+          {Object.entries(SORTS).map(([k, v]) => (
+            <option key={k} value={k}>
+              Sort: {v.label}
+            </option>
+          ))}
+        </select>
         <label className="toggle">
-          <input type="checkbox" checked={neededOnly} onChange={(e) => setNeededOnly(e.target.checked)} /> Only pieces a set
-          is missing
+          <input type="checkbox" checked={neededOnly} onChange={(e) => set({ neededOnly: e.target.checked })} /> Only pieces a
+          set is (or may be) missing
         </label>
+        <label className="toggle" title="The same part in colours that are easy to mix up, as one tile">
+          <input type="checkbox" checked={grouped} onChange={(e) => set({ grouped: e.target.checked })} /> Group similar colours
+        </label>
+        {filtered && (
+          <button
+            className="link small"
+            onClick={() => {
+              setQuery('');
+              set({ colour: '', place: '', neededOnly: false });
+            }}
+          >
+            Show everything
+          </button>
+        )}
       </section>
       {query.trim() && orphans && (
         <div className={`note ${exact ? 'note-good' : 'note-info'}`}>
@@ -84,13 +218,99 @@ export default function OrphansPage() {
           <p>When you find a loose piece that doesn’t belong to a set you’re counting, add it above.</p>
         </EmptyState>
       )}
+      {orphans && orphans.length > 0 && filtered && shown.length === 0 && (
+        <p className="muted">No orphan pieces match. Try “Show everything”.</p>
+      )}
 
       <div className="grid grid-pieces">
-        {shown.map((o) => (
-          <OrphanTile key={o.id} orphan={o} onChanged={changed} notify={notify} />
-        ))}
+        {items.map((it) =>
+          it.members ? (
+            open.has(it.key) ? (
+              <OpenGroup key={it.key} group={it} onClose={() => toggle(it.key)} onChanged={changed} notify={notify} />
+            ) : (
+              <GroupTile key={it.key} group={it} onOpen={() => toggle(it.key)} />
+            )
+          ) : (
+            <OrphanTile key={it.id} orphan={it} onChanged={changed} notify={notify} />
+          ),
+        )}
       </div>
     </>
+  );
+}
+
+/** [[value, how many orphans], …] sorted by value, "not recorded" last. */
+function countBy(list, keyOf) {
+  const m = new Map();
+  for (const o of list ?? []) {
+    const k = keyOf(o);
+    if (k) m.set(k, (m.get(k) ?? 0) + 1);
+  }
+  return [...m].sort(([a], [b]) => (a === NONE) - (b === NONE) || cmp(a, b));
+}
+
+/** The same part in look-alike colours, as one tile. */
+function GroupTile({ group: g, onOpen }) {
+  const needed = g.members.some((o) => o.needed_by.length);
+  const maybe = !needed && g.members.some((o) => o.maybe_for?.length);
+  const colours = [...new Map(g.members.map((o) => [o.color_id ?? NONE, o])).values()];
+  const places = [...new Set(g.members.map((o) => o.location).filter(Boolean))];
+  const pics = g.members.slice(0, 3);
+  return (
+    <div className={`card piece-card group-card ${needed ? 'is-needed' : ''}`}>
+      <button className="card-media piece-media group-media" onClick={onOpen} title="Show each colour separately">
+        {pics.map((o, i) => (
+          <span key={o.id} className={`group-pic group-pic-${pics.length}-${i}`}>
+            <BrickImage url={o.image_url} elementId={o.element_id} alt={o.part_name} />
+          </span>
+        ))}
+        <span className="qty-tag">×{g.quantity}</span>
+      </button>
+      <div className="card-body">
+        <PieceIds partNum={g.part_num ?? '?'} />
+        <div className="piece-name" title={g.part_name}>
+          {g.part_name || <span className="muted">Unnamed piece</span>}
+        </div>
+        <ul className="group-colours">
+          {colours.map((c) => {
+            const n = g.members.filter((o) => (o.color_id ?? NONE) === (c.color_id ?? NONE)).reduce((s, o) => s + o.quantity, 0);
+            return (
+              <li key={c.color_id ?? NONE}>
+                {c.color_id == null ? <span className="color">{c.color_name ? `${c.color_name}?` : 'Colour not checked'}</span> : <ColorDot rgb={c.color_rgb} name={c.color_name} />}{' '}
+                <span className="muted">×{n}</span>
+              </li>
+            );
+          })}
+        </ul>
+        {places.length > 0 && <div className="small muted">📦 {places.join(', ')}</div>}
+        {colours.length > 1 && <div className="small muted">Colours that are easy to mix up: check them by eye.</div>}
+        {needed && <div className="needed">★ A set is missing one of these</div>}
+        {maybe && <div className="small warn">≈ A set may be missing one of these</div>}
+        <button className="btn btn-sm group-open" onClick={onOpen}>
+          Show the {g.members.length} separately ▾
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function OpenGroup({ group: g, onClose, onChanged, notify }) {
+  return (
+    <section className="group-open-panel">
+      <header className="row gap">
+        <strong className="grow">
+          {g.part_name || g.part_num} · {g.members.length} kinds, {g.quantity} pieces
+        </strong>
+        <button className="btn btn-sm" onClick={onClose}>
+          Show as one tile ▴
+        </button>
+      </header>
+      <div className="grid grid-pieces">
+        {g.members.map((o) => (
+          <OrphanTile key={o.id} orphan={o} onChanged={onChanged} notify={notify} />
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -101,6 +321,18 @@ function OrphanTile({ orphan: o, onChanged, notify }) {
   async function setQty(q) {
     if (q === 0 && !confirm('Remove this piece from the orphan list?')) return;
     await api.updateOrphan(o.id, { quantity: q });
+    onChanged();
+  }
+
+  async function giveOther(n) {
+    const what = o.color_name ? `this ${o.color_name} piece` : 'this piece';
+    if (!window.confirm(`Is ${what} really ${n.color_name}? One moves from the orphan pile into ${n.set_num} ${n.set_name}.`)) return;
+    try {
+      const r = await api.useOrphan(o.id, n.set_part_id, 1, true);
+      notify(`Moved ${r.moved} into ${n.set_num} ${n.set_name}`);
+    } catch (err) {
+      notify(err.message, 'error');
+    }
     onChanged();
   }
 
@@ -158,7 +390,37 @@ function OrphanTile({ orphan: o, onChanged, notify }) {
             </button>
           </div>
         ))}
+        <MaybeFor orphan={o} onUse={giveOther} />
       </div>
+    </div>
+  );
+}
+
+/** Sets missing this part in a colour that looks like this one. */
+function MaybeFor({ orphan: o, onUse }) {
+  const [open, setOpen] = useState(false);
+  const list = o.maybe_for ?? [];
+  if (!list.length) return null;
+  const sets = new Set(list.map((n) => n.set_id)).size;
+  return (
+    <div className="similar">
+      <button className="similar-head" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        ≈ {sets === 1 ? `${list[0].set_num} is` : `${sets} sets are`} missing this part in a similar colour — check {open ? '▴' : '▾'}
+      </button>
+      {open && (
+        <ul className="similar-list">
+          {list.map((n) => (
+            <li key={n.set_part_id}>
+              <span>
+                <Link to={`/sets/${n.set_id}`}>{n.set_num}</Link> needs {n.missing_qty} in <ColorDot rgb={n.color_rgb} name={n.color_name} />
+              </span>
+              <button className="link small" title="Only if you’ve checked it is that colour" onClick={() => onUse(n)}>
+                It’s this one — put one in
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

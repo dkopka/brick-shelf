@@ -102,6 +102,9 @@ Copy `.env.example` to `.env` to change these:
 3. Leftover pieces that aren't from this set go on the **Orphan pieces** page. **Find piece** identifies them by element ID or part number, and you can note where they're kept.
 4. If an orphan piece is something another set is missing, it's highlighted with ★. Click **Put one back** and the set's count is updated.
    Colours are easy to misread, by the photo recognition and by eye. So when the orphan pile has the same part in a *similar* colour (or with no colour recorded), the missing piece shows **≈ N in a similar colour in the orphan pile — check them**, on the set's page and on **Missing pieces**. It lists the colours and where they're kept. Go and look; if one is really the right colour, **It's this one — use it** moves it into the set.
+   The orphan page shows it the other way round too: **≈ 41700-1 is missing this part in a similar colour — check**, with **It's this one — put one in**.
+5. On the *Orphan pieces* page, the same part in colours that are easy to mix up is one tile, e.g. a 1×1 round plate in Medium Azure and Dark Turquoise, or 1×2 plates in the three greys. The tile lists each colour with its count and where they're kept. **Show the N separately** opens them up to change counts or put one back; **Show as one tile** folds them again. Untick **Group similar colours** to see every piece on its own.
+   Filter by colour (including *Colour not checked*) and by where pieces are kept, and sort by when they were added, part number, name, colour, place or count. Changing a count never moves a piece: *Newest first* goes by when a piece was first added. The page remembers your choice.
 5. When you've been through every piece, click **✓** on the board or **Finish counting** on the set's page. The set moves to *Counted* and shows **✓ Complete** or how many pieces are missing.
 6. If you later find a missing piece, lower its missing count with **−**. **Everything found** clears all missing counts for a set.
 
@@ -131,7 +134,7 @@ server/                 Express API (Node.js)
   brickognize.js        piece recognition from photos
   capture.js            photo sessions (iPhone → Mac), identified two at a time
   routes/sets.js        sets, inventories, missing pieces (with similar-colour orphans), stats
-  routes/orphans.js     orphan pieces and "put one back"
+  routes/orphans.js     orphan pieces, look-alike groups and "put one back"
   routes/catalog.js     piece lookup, image proxy, settings
 client/                 React frontend (Vite)
   src/pages/            Collection, Board, Set, Missing pieces, Orphan pieces, Settings, Capture (phone)
@@ -170,7 +173,7 @@ It *may* be the missing piece (shown as ≈, to check by eye) when it's the same
 | POST | `/api/sets/:id/reset-missing` | mark everything found |
 | PATCH | `/api/set-parts/:id` | `{ missing_qty }` |
 | GET | `/api/missing` | all missing pieces across sets |
-| GET / POST | `/api/orphans` | list / add (merges with the same piece in the same place) |
+| GET / POST | `/api/orphans` | list (newest first, each with `needed_by`, `maybe_for`: sets missing the part in a similar colour, and `group`: same part in look-alike colours) / add (merges with the same piece in the same place) |
 | PATCH / DELETE | `/api/orphans/:id` | change count or location / remove |
 | POST | `/api/orphans/:id/use` | `{ setPartId, quantity, otherColour? }`: move into a set; `otherColour: true` allows the same part in a similar colour, checked by eye |
 | GET | `/api/catalog/lookup?q=` | identify a piece by element ID or part number |

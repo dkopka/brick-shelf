@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { mayBeMixedUp } from '../colors.js';
+import { mayBeMixedUp, similarColourGroups } from '../colors.js';
 import { ORPHAN_MATCHES_PART, orphanMatchesPart } from '../db.js';
 import { HttpError, intParam, optText } from '../http.js';
 import { legoElementImage } from '../rebrickable.js';
@@ -21,9 +21,33 @@ export function orphansRouter({ db }) {
     return o;
   };
 
+  // Missing pieces of the same part in another colour that looks alike: the
+  // orphan's colour (or the set's) may have been misread, so worth a look.
+  const missingStmt = db.prepare(
+    `SELECT p.id AS set_part_id, p.part_num, p.color_id, p.color_name, p.color_rgb, p.element_id, p.missing_qty,
+            s.id AS set_id, s.set_num, s.name AS set_name
+     FROM set_parts p JOIN sets s ON s.id = p.set_id
+     WHERE p.missing_qty > 0 AND p.part_num IS NOT NULL
+     ORDER BY s.name COLLATE NOCASE`,
+  );
+  function maybeFinder() {
+    const byPart = groupBy(missingStmt.all(), (p) => p.part_num.toLowerCase());
+    return (o) =>
+      (o.part_num ? (byPart.get(o.part_num.toLowerCase()) ?? []) : [])
+        .filter(
+          (p) =>
+            !orphanMatchesPart(o, p) &&
+            p.color_id !== o.color_id &&
+            (o.color_id == null || mayBeMixedUp(o.color_rgb, p.color_rgb)),
+        )
+        .map(({ part_num, element_id, ...p }) => p);
+  }
+
   r.get('/orphans', (req, res) => {
-    const rows = db.prepare('SELECT * FROM orphans ORDER BY updated_at DESC, id DESC').all();
-    res.json(rows.map(withNeeds));
+    const rows = db.prepare('SELECT * FROM orphans ORDER BY created_at DESC, id DESC').all();
+    const maybeFor = maybeFinder();
+    const groups = groupOrphans(rows);
+    res.json(rows.map((o) => ({ ...withNeeds(o), maybe_for: maybeFor(o), group: groups.get(o.id) })));
   });
 
   r.post('/orphans', (req, res) => {
@@ -131,4 +155,41 @@ export function orphansRouter({ db }) {
   });
 
   return r;
+}
+
+/**
+ * Orphan id -> group key. One group holds the same part in colours that are
+ * easily taken for each other (and the same piece kept in different places),
+ * so it can be shown as one tile. Pieces with no colour recorded get a group
+ * of their own per part.
+ */
+export function groupOrphans(rows) {
+  const out = new Map();
+  const byPiece = groupBy(rows, (o) => (o.part_num ? `p:${o.part_num.toLowerCase()}` : `e:${o.element_id}`));
+  for (const [piece, list] of byPiece) {
+    const colourKey = (o) => (piece.startsWith('e:') ? 'all' : o.color_id == null ? 'none' : String(o.color_id));
+    const colours = new Map();
+    for (const o of list) if (!colours.has(colourKey(o))) colours.set(colourKey(o), o.color_rgb);
+    const known = [...colours].filter(([key]) => key !== 'none' && key !== 'all');
+    const sets = [
+      ...similarColourGroups(known.map(([key, rgb]) => ({ key, rgb }))),
+      ...[...colours.keys()].filter((key) => key === 'none' || key === 'all').map((key) => [key]),
+    ];
+    for (const keys of sets) {
+      const members = list.filter((o) => keys.includes(colourKey(o)));
+      const id = `${piece}|${Math.min(...members.map((o) => o.id))}`;
+      for (const o of members) out.set(o.id, id);
+    }
+  }
+  return out;
+}
+
+function groupBy(list, keyOf) {
+  const m = new Map();
+  for (const x of list) {
+    const k = keyOf(x);
+    if (m.has(k)) m.get(k).push(x);
+    else m.set(k, [x]);
+  }
+  return m;
 }

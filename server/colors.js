@@ -109,3 +109,34 @@ export function similarOrphanFinder(db) {
       .map(({ element_id, ...o }) => ({ ...o, distance: o.distance == null ? null : Math.round(o.distance * 10) / 10 }));
   };
 }
+
+/**
+ * Split colours into groups that could all be mistaken for each other
+ * (every pair in a group may be mixed up). Closest colours are joined first,
+ * so a chain like white → light grey → dark grey → black does not end up as
+ * one group. `colours` are {key, rgb}; returns arrays of keys.
+ */
+export function similarColourGroups(colours) {
+  const lab = new Map(colours.map((c) => [c.key, hexToLab(c.rgb)]));
+  const dist = (a, b) => {
+    const la = lab.get(a);
+    const lb = lab.get(b);
+    if (!la || !lb) return Infinity;
+    const d = deltaE2000(la, lb);
+    return d <= (Math.min(la[0], lb[0]) < 40 ? SIMILAR_DARK : SIMILAR) ? d : Infinity;
+  };
+  const groups = colours.map((c) => [c.key]);
+  for (;;) {
+    let best = null;
+    for (let i = 0; i < groups.length; i++) {
+      for (let j = i + 1; j < groups.length; j++) {
+        let worst = 0;
+        for (const a of groups[i]) for (const b of groups[j]) worst = Math.max(worst, dist(a, b));
+        if (worst < Infinity && (!best || worst < best.worst)) best = { i, j, worst };
+      }
+    }
+    if (!best) return groups;
+    groups[best.i].push(...groups[best.j]);
+    groups.splice(best.j, 1);
+  }
+}
