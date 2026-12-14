@@ -16,7 +16,41 @@ const SORTS = {
   count: { label: 'Most pieces', fn: (a, b) => b.quantity - a.quantity || cmp(a.part_name, b.part_name) || a.id - b.id },
 };
 const NONE = '\u0000none';
-const VIEW_DEFAULTS = { sort: 'added', colour: '', place: '', neededOnly: false, grouped: true };
+const VIEW_DEFAULTS = { sort: 'added', colour: '', place: '', neededOnly: false, group: 'part' };
+const GROUPINGS = {
+  part: 'Group by part (all colours and prints)',
+  colour: 'Group look-alike colours only',
+  none: 'Don’t group',
+};
+
+/** "98138pr0013" -> "98138", "3070bpr0160" -> "3070b", "FTGpb427c01" -> "FTG": prints of one part. */
+function basePart(partNum) {
+  return partNum ? partNum.replace(/^(.+?)(?:pr|pat|pb)\d.*$/i, '$1') : partNum;
+}
+
+/** What the names have in common: "Tile Round 1 x 1" for the plain tile and all its prints. */
+function commonName(members) {
+  const names = [...new Set(members.map((o) => o.part_name).filter(Boolean))];
+  if (names.length <= 1) return names[0] ?? null;
+  let prefix = names.reduce((a, b) => {
+    let i = 0;
+    while (i < a.length && i < b.length && a[i].toLowerCase() === b[i].toLowerCase()) i++;
+    return a.slice(0, i);
+  });
+  // Cut back to whole words, and drop a dangling "with" / "and" / comma.
+  if (!names.includes(prefix)) {
+    if (!/[\s,]$/.test(prefix)) prefix = prefix.replace(/\S*$/, '');
+    // "Corgi with Partially …" -> "Corgi": what follows "with" is where they differ.
+    const w = prefix.toLowerCase().lastIndexOf(' with ');
+    if (w > 0) prefix = prefix.slice(0, w);
+  }
+  for (;;) {
+    const next = prefix.replace(/\s+$/, '').replace(/[,/(\[-]+$/, '').replace(/\s+(with|and|for|of)$/i, '');
+    if (next === prefix) break;
+    prefix = next;
+  }
+  return prefix.length >= 4 ? prefix : names.sort((a, b) => a.length - b.length)[0];
+}
 
 // Empty values last; numbers inside text compared as numbers (3001 after 302).
 function cmp(a, b) {
@@ -38,21 +72,24 @@ function loadView() {
 const isNeeded = (o) => o.needed_by.length > 0 || o.maybe_for?.length > 0;
 
 /** A group of orphans as one item that sorts like a single piece. */
+// A group sorts by when its first piece was added, so adding another colour
+// (or changing a count) doesn't move it either.
 function asGroup(key, members) {
-  const sorted = [...members].sort((a, b) => cmp(a.color_name, b.color_name) || cmp(a.location, b.location) || a.id - b.id);
-  const newest = [...members].sort(SORTS.added.fn)[0];
+  const sorted = [...members].sort(
+    (a, b) => cmp(a.color_name, b.color_name) || cmp(a.part_num, b.part_num) || cmp(a.location, b.location) || a.id - b.id,
+  );
   const oldest = [...members].sort(SORTS.oldest.fn)[0];
+  const parts = new Set(members.map((o) => o.part_num));
   return {
     key,
     members: sorted,
-    id: Math.min(...members.map((o) => o.id)),
-    part_num: sorted[0].part_num,
-    part_name: sorted.find((o) => o.part_name)?.part_name ?? null,
+    id: oldest.id,
+    part_num: parts.size === 1 ? sorted[0].part_num : basePart(sorted[0].part_num),
+    part_name: commonName(members),
     color_name: sorted[0].color_name,
     location: sorted.find((o) => o.location)?.location ?? null,
     quantity: members.reduce((n, o) => n + o.quantity, 0),
-    created_at: newest.created_at,
-    first_added: oldest.created_at,
+    created_at: oldest.created_at,
   };
 }
 
@@ -64,7 +101,9 @@ export default function OrphansPage() {
   const [view, setView] = useState(loadView);
   const [open, setOpen] = useState(() => new Set());
   const [identifying, setIdentifying] = useState(false);
-  const { sort, colour, place, neededOnly, grouped } = view;
+  const { sort, colour, place, neededOnly } = view;
+  const grouping = GROUPINGS[view.group] ? view.group : VIEW_DEFAULTS.group;
+  const [flash, setFlash] = useState(null);
 
   const set = (patch) =>
     setView((v) => {
@@ -102,16 +141,30 @@ export default function OrphansPage() {
   }, [orphans, query, neededOnly, colour, place]);
 
   const items = useMemo(() => {
-    if (!grouped) return [...shown].sort(SORTS[sort].fn);
+    if (grouping === 'none') return [...shown].sort(SORTS[sort].fn);
     const byGroup = new Map();
     for (const o of shown) {
-      const k = o.group ?? `id:${o.id}`;
+      const k =
+        grouping === 'part'
+          ? o.part_num
+            ? `p:${basePart(o.part_num).toLowerCase()}`
+            : `e:${o.element_id}`
+          : (o.group ?? `id:${o.id}`);
       byGroup.set(k, [...(byGroup.get(k) ?? []), o]);
     }
     return [...byGroup]
       .map(([k, members]) => (members.length === 1 ? members[0] : asGroup(k, members)))
       .sort(SORTS[sort].fn);
-  }, [shown, grouped, sort]);
+  }, [shown, grouping, sort]);
+
+  // Just added a piece: show where it went (its tile may be further down).
+  useEffect(() => {
+    if (!flash) return undefined;
+    document.querySelector('.flash')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const t = setTimeout(() => setFlash(null), 2500);
+    return () => clearTimeout(t);
+  }, [flash, items]);
+  const hasFlash = (it) => flash != null && (it.members ? it.members.some((o) => o.id === flash) : it.id === flash);
 
   const toggle = (key) =>
     setOpen((cur) => {
@@ -149,7 +202,13 @@ export default function OrphansPage() {
       </section>
       {identifying && <IdentifyDialog onChanged={changed} onClose={() => setIdentifying(false)} />}
 
-      <AddOrphan onAdded={changed} notify={notify} />
+      <AddOrphan
+        onAdded={(o) => {
+          setFlash(o.id);
+          changed();
+        }}
+        notify={notify}
+      />
 
       <section className="toolbar">
         <input
@@ -190,9 +249,13 @@ export default function OrphansPage() {
           <input type="checkbox" checked={neededOnly} onChange={(e) => set({ neededOnly: e.target.checked })} /> Only pieces a
           set is (or may be) missing
         </label>
-        <label className="toggle" title="The same part in colours that are easy to mix up, as one tile">
-          <input type="checkbox" checked={grouped} onChange={(e) => set({ grouped: e.target.checked })} /> Group similar colours
-        </label>
+        <select value={grouping} onChange={(e) => set({ group: e.target.value })} aria-label="Grouping">
+          {Object.entries(GROUPINGS).map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
+        </select>
         {filtered && (
           <button
             className="link small"
@@ -226,12 +289,12 @@ export default function OrphansPage() {
         {items.map((it) =>
           it.members ? (
             open.has(it.key) ? (
-              <OpenGroup key={it.key} group={it} onClose={() => toggle(it.key)} onChanged={changed} notify={notify} />
+              <OpenGroup key={it.key} group={it} flash={flash} onClose={() => toggle(it.key)} onChanged={changed} notify={notify} />
             ) : (
-              <GroupTile key={it.key} group={it} onOpen={() => toggle(it.key)} />
+              <GroupTile key={it.key} group={it} lookAlike={grouping === 'colour'} flash={hasFlash(it)} onOpen={() => toggle(it.key)} />
             )
           ) : (
-            <OrphanTile key={it.id} orphan={it} onChanged={changed} notify={notify} />
+            <OrphanTile key={it.id} orphan={it} flash={hasFlash(it)} onChanged={changed} notify={notify} />
           ),
         )}
       </div>
@@ -249,16 +312,19 @@ function countBy(list, keyOf) {
   return [...m].sort(([a], [b]) => (a === NONE) - (b === NONE) || cmp(a, b));
 }
 
-/** The same part in look-alike colours, as one tile. */
-function GroupTile({ group: g, onOpen }) {
+/** One part (all its colours and prints, or just look-alike colours) as one tile. */
+function GroupTile({ group: g, lookAlike, flash, onOpen }) {
   const needed = g.members.some((o) => o.needed_by.length);
   const maybe = !needed && g.members.some((o) => o.maybe_for?.length);
   const colours = [...new Map(g.members.map((o) => [o.color_id ?? NONE, o])).values()];
+  const prints = new Set(g.members.map((o) => o.part_num).filter((p) => p && p !== basePart(p))).size;
   const places = [...new Set(g.members.map((o) => o.location).filter(Boolean))];
   const pics = g.members.slice(0, 3);
+  const countOf = (c) => g.members.filter((o) => (o.color_id ?? NONE) === (c.color_id ?? NONE)).reduce((s, o) => s + o.quantity, 0);
+  const short = colours.length <= 4 && colours.length === g.members.length;
   return (
-    <div className={`card piece-card group-card ${needed ? 'is-needed' : ''}`}>
-      <button className="card-media piece-media group-media" onClick={onOpen} title="Show each colour separately">
+    <div className={`card piece-card group-card ${needed ? 'is-needed' : ''} ${flash ? 'flash' : ''}`}>
+      <button className="card-media piece-media group-media" onClick={onOpen} title="Show each one separately">
         {pics.map((o, i) => (
           <span key={o.id} className={`group-pic group-pic-${pics.length}-${i}`}>
             <BrickImage url={o.image_url} elementId={o.element_id} alt={o.part_name} />
@@ -271,30 +337,50 @@ function GroupTile({ group: g, onOpen }) {
         <div className="piece-name" title={g.part_name}>
           {g.part_name || <span className="muted">Unnamed piece</span>}
         </div>
-        <ul className="group-colours">
-          {colours.map((c) => {
-            const n = g.members.filter((o) => (o.color_id ?? NONE) === (c.color_id ?? NONE)).reduce((s, o) => s + o.quantity, 0);
-            return (
+        {short ? (
+          <ul className="group-colours">
+            {colours.map((c) => (
               <li key={c.color_id ?? NONE}>
-                {c.color_id == null ? <span className="color">{c.color_name ? `${c.color_name}?` : 'Colour not checked'}</span> : <ColorDot rgb={c.color_rgb} name={c.color_name} />}{' '}
-                <span className="muted">×{n}</span>
+                {c.color_id == null ? (
+                  <span className="color">{c.color_name ? `${c.color_name}?` : 'Colour not checked'}</span>
+                ) : (
+                  <ColorDot rgb={c.color_rgb} name={c.color_name} />
+                )}{' '}
+                <span className="muted">×{countOf(c)}</span>
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+        ) : (
+          <>
+            <div className="dot-strip">
+              {colours.map((c) => (
+                <span
+                  key={c.color_id ?? NONE}
+                  className={`color-dot ${c.color_rgb ? '' : 'color-dot-unknown'}`}
+                  style={c.color_rgb ? { background: `#${c.color_rgb}` } : undefined}
+                  title={`${c.color_name ?? 'Colour not checked'} ×${countOf(c)}`}
+                />
+              ))}
+            </div>
+            <div className="small muted">
+              {g.members.length} kinds: {colours.length} colour{colours.length === 1 ? '' : 's'}
+              {prints > 0 && `, ${prints} print${prints === 1 ? '' : 's'}`}
+            </div>
+          </>
+        )}
         {places.length > 0 && <div className="small muted">📦 {places.join(', ')}</div>}
-        {colours.length > 1 && <div className="small muted">Colours that are easy to mix up: check them by eye.</div>}
+        {lookAlike && colours.length > 1 && <div className="small muted">Colours that are easy to mix up: check them by eye.</div>}
         {needed && <div className="needed">★ A set is missing one of these</div>}
         {maybe && <div className="small warn">≈ A set may be missing one of these</div>}
         <button className="btn btn-sm group-open" onClick={onOpen}>
-          Show the {g.members.length} separately ▾
+          Show all {g.members.length} ▾
         </button>
       </div>
     </div>
   );
 }
 
-function OpenGroup({ group: g, onClose, onChanged, notify }) {
+function OpenGroup({ group: g, flash, onClose, onChanged, notify }) {
   return (
     <section className="group-open-panel">
       <header className="row gap">
@@ -307,14 +393,14 @@ function OpenGroup({ group: g, onClose, onChanged, notify }) {
       </header>
       <div className="grid grid-pieces">
         {g.members.map((o) => (
-          <OrphanTile key={o.id} orphan={o} onChanged={onChanged} notify={notify} />
+          <OrphanTile key={o.id} orphan={o} flash={flash === o.id} onChanged={onChanged} notify={notify} />
         ))}
       </div>
     </section>
   );
 }
 
-function OrphanTile({ orphan: o, onChanged, notify }) {
+function OrphanTile({ orphan: o, flash, onChanged, notify }) {
   const [editing, setEditing] = useState(false);
   const [location, setLocation] = useState(o.location ?? '');
 
@@ -347,7 +433,7 @@ function OrphanTile({ orphan: o, onChanged, notify }) {
   }
 
   return (
-    <div className={`card piece-card ${o.needed_by.length ? 'is-needed' : ''}`}>
+    <div className={`card piece-card ${o.needed_by.length ? 'is-needed' : ''} ${flash ? 'flash' : ''}`}>
       <div className="card-media piece-media">
         <BrickImage url={o.image_url} elementId={o.element_id} alt={o.part_name} />
         <span className="qty-tag">×{o.quantity}</span>
@@ -476,7 +562,7 @@ function AddOrphan({ onAdded, notify }) {
         o.needed_by.length ? 'good' : 'ok',
       );
       reset();
-      onAdded();
+      onAdded(o);
     } catch (err) {
       setError(err);
     }
