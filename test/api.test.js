@@ -169,6 +169,21 @@ test('orphan quantity can be edited and removing the last one deletes it', async
   assert.equal((await call('GET', '/orphans')).body.length, 0);
 });
 
+test('changing an orphan count does not move it to the top of the list', async () => {
+  const add = async (part_num) => (await call('POST', '/orphans', { part_num, part_name: part_num, color_id: 15 })).body.id;
+  const first = await add('3003');
+  const second = await add('3004');
+  const backdate = db.prepare(`UPDATE orphans SET created_at = ?, updated_at = ? WHERE id = ?`);
+  backdate.run('2026-01-01 10:00:00', '2026-01-01 10:00:00', first);
+  backdate.run('2026-01-02 10:00:00', '2026-01-02 10:00:00', second);
+  const order = async () => (await call('GET', '/orphans')).body.map((o) => o.id);
+  assert.deepEqual(await order(), [second, first], 'newest first');
+  await call('PATCH', `/orphans/${first}`, { quantity: 5 });
+  await call('POST', '/orphans', { part_num: '3003', color_id: 15 }); // the same piece again: adds to its count
+  assert.deepEqual(await order(), [second, first]);
+  for (const id of [first, second]) await call('DELETE', `/orphans/${id}`);
+});
+
 test('the board orders sets and moves them between columns', async () => {
   const a = (await call('POST', '/sets', { setNum: '42652', allowDuplicate: true })).body;
   const b = (await call('POST', '/sets', { setNum: '42652', allowDuplicate: true })).body;
