@@ -21,7 +21,7 @@ export function orphansRouter({ db }) {
   };
 
   r.get('/orphans', (req, res) => {
-    const rows = db.prepare('SELECT * FROM orphans ORDER BY updated_at DESC, id DESC').all();
+    const rows = db.prepare('SELECT * FROM orphans ORDER BY created_at DESC, id DESC').all();
     res.json(rows.map(withNeeds));
   });
 
