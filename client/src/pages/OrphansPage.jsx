@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
 import IdentifyDialog from '../components/IdentifyDialog.jsx';
+import SamePiece from '../components/SamePiece.jsx';
 import { BrickImage, ColorDot, EmptyState, ErrorNote, PieceIds, Spinner, Stepper } from '../components/ui.jsx';
 
 export default function OrphansPage() {
@@ -126,6 +127,7 @@ function OrphanTile({ orphan: o, onChanged, notify }) {
           {o.part_name || <span className="muted">Unnamed piece</span>}
         </div>
         <ColorDot rgb={o.color_rgb} name={o.color_name} />
+        <SamePiece partNum={o.part_num} same={o.same_parts} onChanged={onChanged} notify={notify} />
         {editing ? (
           <form
             className="row gap"

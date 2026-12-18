@@ -81,6 +81,16 @@ export function startFakeRebrickable() {
     res.status(404).json({ detail: 'Not found.' });
   });
   // Parts list, filtered by BrickLink number ("3001old" is BrickLink's name for our 3001).
+  // Other moulds of the same piece: design 4367 replaced 32606 (the flower with 7 thick petals).
+  const MOULDS = { 32606: ['4367'], 4367: ['32606'] };
+  app.get('/api/v3/lego/parts/', (req, res, next) => {
+    if (!req.query.part_nums) return next();
+    const asked = String(req.query.part_nums).split(',');
+    const results = asked
+      .filter((p) => req.query.inc_part_details === '1' && (MOULDS[p] || p === '3001'))
+      .map((p) => ({ part_num: p, name: p, molds: MOULDS[p] ?? [], alternates: [], prints: [] }));
+    res.json({ count: results.length, next: null, results });
+  });
   app.get('/api/v3/lego/parts/', (req, res) =>
     res.json(
       req.query.bricklink_id === '3001old'

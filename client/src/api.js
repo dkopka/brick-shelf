@@ -40,6 +40,11 @@ export const api = {
   addOrphan: (body) => request('POST', '/orphans', body),
   updateOrphan: (id, body) => request('PATCH', `/orphans/${id}`, body),
   deleteOrphan: (id) => request('DELETE', `/orphans/${id}`),
+  // Other design numbers of the same piece (other moulds).
+  linkSame: (part, other) => request('POST', `/parts/${encodeURIComponent(part)}/same`, { other }),
+  unlinkSame: (part, other) => request('DELETE', `/parts/${encodeURIComponent(part)}/same/${encodeURIComponent(other)}`),
+  sameStatus: () => request('GET', '/parts/same'),
+  checkSame: () => request('POST', '/parts/same/check'),
   useOrphan: (id, setPartId, quantity = 1) => request('POST', `/orphans/${id}/use`, { setPartId, quantity }),
   captureSession: (id) => request('POST', '/capture/sessions', id ? { id } : {}),
   capturePhotos: (id) => request('GET', `/capture/sessions/${id}`),

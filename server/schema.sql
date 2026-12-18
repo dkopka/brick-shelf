@@ -68,3 +68,27 @@ CREATE TABLE IF NOT EXISTS orphans (
 );
 CREATE INDEX IF NOT EXISTS idx_orphans_element    ON orphans(element_id);
 CREATE INDEX IF NOT EXISTS idx_orphans_part_color ON orphans(part_num, color_id);
+
+-- Design numbers that are the same piece, e.g. a newer mould that replaced an
+-- older one (6452531 / design 4367 replaced 6212994 / design 32606). Found in
+-- Rebrickable's "molds" list, or linked by hand. 'ignored': said not to be.
+CREATE TABLE IF NOT EXISTS part_links (
+  part_a  TEXT NOT NULL COLLATE NOCASE,
+  part_b  TEXT NOT NULL COLLATE NOCASE,
+  source  TEXT NOT NULL CHECK (source IN ('rebrickable', 'user', 'ignored')),
+  PRIMARY KEY (part_a, part_b)
+) WITHOUT ROWID;
+
+-- Every pair that counts as the same piece, both ways, links followed through
+-- (rebuilt from part_links). Used when matching orphans to missing pieces.
+CREATE TABLE IF NOT EXISTS part_same (
+  part_num TEXT NOT NULL COLLATE NOCASE,
+  same_as  TEXT NOT NULL COLLATE NOCASE,
+  PRIMARY KEY (part_num, same_as)
+) WITHOUT ROWID;
+
+-- Design numbers already looked up at Rebrickable for other moulds.
+CREATE TABLE IF NOT EXISTS part_checked (
+  part_num   TEXT PRIMARY KEY COLLATE NOCASE,
+  checked_at TEXT NOT NULL DEFAULT (datetime('now'))
+) WITHOUT ROWID;

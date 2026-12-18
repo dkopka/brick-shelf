@@ -14,6 +14,9 @@ const SET_SUMMARY_SQL = `
   LEFT JOIN set_parts p ON p.set_id = s.id
 `;
 
+/** part_same as a list: other design numbers of the same piece (other moulds). */
+const withSame = (p) => ({ ...p, same_parts: p.same_parts ? p.same_parts.split(' ') : [] });
+
 export const STAGES = ['todo', 'counting', 'done'];
 
 /**
@@ -33,7 +36,7 @@ const STAGE_SQL = `
   done_at    = CASE WHEN @stage = 'done' THEN COALESCE(done_at, datetime('now')) ELSE NULL END,
   updated_at = datetime('now')`;
 
-export function setsRouter({ db, catalog, images }) {
+export function setsRouter({ db, catalog, images, partLinks }) {
   const r = Router();
 
   const getSummary = (id) => withStatus(db.prepare(`${SET_SUMMARY_SQL} WHERE s.id = ? GROUP BY s.id`).get(id));
@@ -80,6 +83,7 @@ export function setsRouter({ db, catalog, images }) {
     })();
 
     images?.prefetch([found.set.image_url, ...found.parts.map((p) => p.image_url)]);
+    partLinks?.checkLater(found.parts.map((p) => p.part_num));
     res.status(201).json(getSummary(id));
   });
 
@@ -88,13 +92,15 @@ export function setsRouter({ db, catalog, images }) {
     const parts = db
       .prepare(
         `SELECT p.*,
+           (SELECT group_concat(same_as, ' ') FROM part_same WHERE part_num = p.part_num) AS same_parts,
            COALESCE((SELECT SUM(o.quantity) FROM orphans o WHERE ${ORPHAN_MATCHES_PART}), 0) AS orphan_qty,
            (SELECT o.id FROM orphans o WHERE ${ORPHAN_MATCHES_PART} ORDER BY o.quantity DESC LIMIT 1) AS orphan_id
          FROM set_parts p
          WHERE p.set_id = ?
          ORDER BY p.is_spare, p.color_name COLLATE NOCASE, p.part_name COLLATE NOCASE`,
       )
-      .all(set.id);
+      .all(set.id)
+      .map(withSame);
     res.json({ ...set, parts });
   });
 
@@ -182,13 +188,15 @@ export function setsRouter({ db, catalog, images }) {
     const rows = db
       .prepare(
         `SELECT p.*, s.set_num, s.name AS set_name, s.image_url AS set_image_url, s.owner,
+           (SELECT group_concat(same_as, ' ') FROM part_same WHERE part_num = p.part_num) AS same_parts,
            COALESCE((SELECT SUM(o.quantity) FROM orphans o WHERE ${ORPHAN_MATCHES_PART}), 0) AS orphan_qty,
            (SELECT o.id FROM orphans o WHERE ${ORPHAN_MATCHES_PART} ORDER BY o.quantity DESC LIMIT 1) AS orphan_id
          FROM set_parts p JOIN sets s ON s.id = p.set_id
          WHERE p.missing_qty > 0
          ORDER BY s.name COLLATE NOCASE, s.id, p.is_spare, p.color_name, p.part_name`,
       )
-      .all();
+      .all()
+      .map(withSame);
     res.json(rows);
   });
 
