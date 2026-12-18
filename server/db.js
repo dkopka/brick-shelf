@@ -51,16 +51,12 @@ export function setSetting(db, key, value) {
 
 /**
  * SQL condition: orphan `o` is the same piece as set part `p`.
- * Same LEGO element ID, or same design number in the same colour.
+ * Same LEGO element ID, or the same design number in the same colour, where
+ * design numbers of one piece in different moulds count as the same (part_same).
  */
 export const ORPHAN_MATCHES_PART = `(
   (o.element_id IS NOT NULL AND o.element_id = p.element_id)
-  OR (o.color_id IS NOT NULL AND o.part_num = p.part_num AND o.color_id = p.color_id)
+  OR (o.color_id IS NOT NULL AND o.color_id = p.color_id
+      AND (o.part_num = p.part_num
+        OR EXISTS (SELECT 1 FROM part_same same_ WHERE same_.part_num = o.part_num AND same_.same_as = p.part_num)))
 )`;
-
-export function orphanMatchesPart(o, p) {
-  return Boolean(
-    (o.element_id && o.element_id === p.element_id) ||
-      (o.color_id != null && o.part_num === p.part_num && o.color_id === p.color_id),
-  );
-}

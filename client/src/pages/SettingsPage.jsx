@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
 import { ErrorNote } from '../components/ui.jsx';
@@ -83,6 +83,7 @@ export default function SettingsPage() {
         )}
         <ErrorNote error={error} />
       </div>
+      <SamePieceStatus hasKey={settings?.hasApiKey} />
       <div className="panel">
         <h2>Your data</h2>
         <p>
@@ -91,5 +92,67 @@ export default function SettingsPage() {
         </p>
       </div>
     </section>
+  );
+}
+
+/** Pieces with more than one design number (a newer mould replaced an older one). */
+function SamePieceStatus({ hasKey }) {
+  const [st, setSt] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    let stop = false;
+    let timer;
+    const poll = () =>
+      api.sameStatus().then(
+        (s) => {
+          if (stop) return;
+          setSt(s);
+          if (s.running) timer = setTimeout(poll, 2000);
+        },
+        (err) => !stop && setError(err),
+      );
+    poll();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, []);
+
+  async function check() {
+    setError(null);
+    try {
+      setSt(await api.checkSame());
+      const again = async () => {
+        const s = await api.sameStatus();
+        setSt(s);
+        if (s.running) setTimeout(again, 2000);
+      };
+      setTimeout(again, 1500);
+    } catch (err) {
+      setError(err);
+    }
+  }
+
+  return (
+    <div className="panel">
+      <h2>Same piece, other number</h2>
+      <p>
+        LEGO sometimes replaces a mould with a new one that looks almost the same, under a new number: 6452531 (design 4367)
+        replaced 6212994 (design 32606). Orphans of either number count for a set that is missing the piece. Rebrickable
+        tells us which numbers belong together; you can also link two numbers yourself from a missing piece (🔗).
+      </p>
+      {st && (
+        <p className="small muted">
+          {st.running ? `Asking Rebrickable… ${st.waiting} part numbers to go. ` : ''}
+          Checked {st.checked} part numbers: found {st.found} {st.found === 1 ? 'piece' : 'pieces'} with another mould
+          {st.by_hand ? `, ${st.by_hand} linked by hand` : ''}.
+          {st.error && <span className="error-text"> Last try failed: {st.error}</span>}
+        </p>
+      )}
+      <button className="btn btn-sm" onClick={check} disabled={!hasKey || st?.running}>
+        Check new part numbers now
+      </button>
+      <ErrorNote error={error} />
+    </div>
   );
 }

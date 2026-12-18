@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
+import SamePiece from '../components/SamePiece.jsx';
 import { BrickImage, ColorDot, EmptyState, ErrorNote, PieceIds, Spinner } from '../components/ui.jsx';
 
 export default function MissingPage() {
@@ -97,6 +98,7 @@ export default function MissingPage() {
                       ★ {r.orphan_qty} in the orphan pile — use one
                     </button>
                   )}
+                  <SamePiece partNum={r.part_num} same={r.same_parts} canLink={!r.orphan_qty} onChanged={load} notify={notify} />
                 </div>
               </div>
             ))}

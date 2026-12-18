@@ -4,10 +4,12 @@ import path from 'node:path';
 import { getSetting } from './db.js';
 import { createBrickognize } from './brickognize.js';
 import { createCaptureStore } from './capture.js';
+import { createPartLinks } from './part-links.js';
 import { createRebrickable } from './rebrickable.js';
 import { captureRouter } from './routes/capture.js';
 import { API_KEY_SETTING, catalogRouter } from './routes/catalog.js';
 import { orphansRouter } from './routes/orphans.js';
+import { partsRouter } from './routes/parts.js';
 import { setsRouter } from './routes/sets.js';
 
 export function createApp({
@@ -21,6 +23,7 @@ export function createApp({
   captureDir,
   brickognizeUrl,
   listen = { host: '127.0.0.1', port: 3001 },
+  checkMoulds = true,
 }) {
   const brickognize = createBrickognize({ baseUrl: brickognizeUrl });
   const capture = createCaptureStore({ dir: captureDir, recognise: brickognize.identify });
@@ -30,6 +33,9 @@ export function createApp({
     getApiKey: () => envApiKey || getSetting(db, API_KEY_SETTING) || '',
     minIntervalMs,
   });
+  const partLinks = createPartLinks({ db, catalog });
+  // Find other moulds of the parts we already have (runs in the background).
+  if (checkMoulds) setImmediate(() => partLinks.checkAll());
 
   const app = express();
   app.disable('x-powered-by');
@@ -37,9 +43,10 @@ export function createApp({
 
   const api = express.Router();
   api.get('/health', (req, res) => res.json({ ok: true }));
-  api.use(setsRouter({ db, catalog, images }));
-  api.use(orphansRouter({ db }));
-  api.use(catalogRouter({ db, catalog, images, envApiKey }));
+  api.use(setsRouter({ db, catalog, images, partLinks }));
+  api.use(orphansRouter({ db, partLinks }));
+  api.use(partsRouter({ db, catalog, partLinks }));
+  api.use(catalogRouter({ db, catalog, images, envApiKey, partLinks }));
   api.use(captureRouter({ store: capture, catalog, listen, clientReady }));
   api.use((req, res) => res.status(404).json({ error: 'Not found' }));
   app.use('/api', api);
@@ -60,5 +67,6 @@ export function createApp({
     res.status(status).json({ error: status >= 500 && !err.code ? 'Something went wrong on the server' : err.message, code: err.code });
   });
 
+  app.locals.partLinks = partLinks;
   return app;
 }

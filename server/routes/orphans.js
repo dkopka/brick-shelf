@@ -1,9 +1,9 @@
 import { Router } from 'express';
-import { ORPHAN_MATCHES_PART, orphanMatchesPart } from '../db.js';
+import { ORPHAN_MATCHES_PART } from '../db.js';
 import { HttpError, intParam, optText } from '../http.js';
 import { legoElementImage } from '../rebrickable.js';
 
-export function orphansRouter({ db }) {
+export function orphansRouter({ db, partLinks }) {
   const r = Router();
 
   const needsStmt = db.prepare(
@@ -12,7 +12,14 @@ export function orphansRouter({ db }) {
      WHERE o.id = ? AND p.missing_qty > 0 AND ${ORPHAN_MATCHES_PART}
      ORDER BY s.name COLLATE NOCASE`,
   );
-  const withNeeds = (o) => o && { ...o, needed_by: needsStmt.all(o.id) };
+  const sameStmt = db.prepare('SELECT same_as FROM part_same WHERE part_num = ? ORDER BY same_as');
+  const matchStmt = db.prepare(`SELECT 1 FROM orphans o, set_parts p WHERE o.id = ? AND p.id = ? AND ${ORPHAN_MATCHES_PART}`);
+  const withNeeds = (o) =>
+    o && {
+      ...o,
+      needed_by: needsStmt.all(o.id),
+      same_parts: o.part_num ? sameStmt.all(o.part_num).map((r) => r.same_as) : [],
+    };
   const getOrphan = (id) => withNeeds(db.prepare('SELECT * FROM orphans WHERE id = ?').get(id));
   const mustGet = (id) => {
     const o = getOrphan(intParam(id, 'orphan id'));
@@ -70,6 +77,7 @@ export function orphansRouter({ db }) {
           .run(piece).lastInsertRowid,
       );
     }
+    if (piece.part_num) partLinks?.checkLater([piece.part_num]);
     res.status(same ? 200 : 201).json({ ...getOrphan(id), merged: Boolean(same) });
   });
 
@@ -110,7 +118,7 @@ export function orphansRouter({ db }) {
       const p = db.prepare('SELECT * FROM set_parts WHERE id = ?').get(setPartId);
       if (!o) throw new HttpError(404, 'Orphan piece not found');
       if (!p) throw new HttpError(404, 'Set piece not found');
-      if (!orphanMatchesPart(o, p)) throw new HttpError(400, 'That orphan is not the same piece');
+      if (!matchStmt.get(o.id, p.id)) throw new HttpError(400, 'That orphan is not the same piece');
       const n = Math.min(wanted, o.quantity, p.missing_qty);
       if (n <= 0) throw new HttpError(400, 'Nothing to move: the set is not missing this piece');
       db.prepare('UPDATE set_parts SET missing_qty = missing_qty - ? WHERE id = ?').run(n, p.id);

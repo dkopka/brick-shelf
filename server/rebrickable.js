@@ -170,6 +170,15 @@ export function createRebrickable({ baseUrl, getApiKey, minIntervalMs = 1100, fe
       };
     },
 
+    /**
+     * Other moulds of these design numbers (Rebrickable's "molds": the same
+     * piece made in a newer or older mould). At most 100 per call.
+     */
+    async getMoulds(partNums) {
+      const rows = await getAllPages('/lego/parts/', { part_nums: partNums.join(','), inc_part_details: 1 });
+      return rows.map((p) => ({ part_num: p.part_num, molds: (p.molds ?? []).map(String) }));
+    },
+
     /** Look up a LEGO element ID (e.g. "6312452"). */
     async getElement(elementId) {
       const e = await get(`/lego/elements/${encodeURIComponent(elementId)}/`, {}, { cached: true });

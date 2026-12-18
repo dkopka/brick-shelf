@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api.js';
 import { useApp } from '../App.jsx';
 import { BrickImage, ColorDot, ErrorNote, PieceIds, STAGE_LABELS, Spinner, StatusBadge, Stepper } from '../components/ui.jsx';
+import SamePiece from '../components/SamePiece.jsx';
 import { formatDate } from '../plan.js';
 
 export default function SetPage() {
@@ -184,7 +185,7 @@ export default function SetPage() {
 
         <div className="grid grid-pieces">
           {shown.map((p) => (
-            <PieceTile key={p.id} part={p} onMissing={changeMissing} onUseOrphan={takeOrphan} />
+            <PieceTile key={p.id} part={p} onMissing={changeMissing} onUseOrphan={takeOrphan} onLinked={load} notify={notify} />
           ))}
         </div>
       </section>
@@ -323,7 +324,7 @@ function QuickMark({ set, onMark }) {
   );
 }
 
-function PieceTile({ part: p, onMissing, onUseOrphan }) {
+function PieceTile({ part: p, onMissing, onUseOrphan, onLinked, notify }) {
   const found = p.quantity - p.missing_qty;
   return (
     <div className={`card piece-card ${p.missing_qty > 0 ? 'is-missing' : ''}`}>
@@ -357,6 +358,13 @@ function PieceTile({ part: p, onMissing, onUseOrphan }) {
           ) : (
             <div className="muted small">{p.orphan_qty} more in the orphan pile</div>
           ))}
+        <SamePiece
+          partNum={p.part_num}
+          same={p.same_parts}
+          canLink={p.missing_qty > 0 && !p.orphan_qty}
+          onChanged={onLinked}
+          notify={notify}
+        />
       </div>
     </div>
   );

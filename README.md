@@ -9,7 +9,7 @@ A small web app, run on your own computer, to keep track of the LEGO sets we own
 - **Browse the collection like an online shop.** Each set is a tile marked **To count**, **Counting**, or (once counted) **✓ Complete** / **N missing pieces**. You can search, filter by status or owner, and sort.
 - **Keep a list of orphan pieces**: loose pieces you found that don't belong to the set you're counting. While you count, type a number into the orphan page's search box to see straight away whether that piece is in the pile.
 - **Identify pieces from a photo.** On the *Orphan pieces* page, click **📷 Identify piece** and scan the QR code with your iPhone. The phone opens a camera page; each photo you take appears on the Mac with the most likely pieces and colours. If one of your sets is missing that piece, it says so and **Put back** returns it to the set; otherwise **Add to orphan pieces**. You can also choose or drop photos on the Mac itself.
-- **Automatic matches.** When an orphan piece is the same piece a set is missing, both pages say so (★), and **Put one back** moves it into the set.
+- **Automatic matches.** When an orphan piece is the same piece a set is missing, both pages say so (★), and **Put one back** moves it into the set. That includes a piece in a newer or older mould under another number (e.g. 6452531 / design 4367 replaced 6212994 / design 32606, and they look almost the same).
 - **A Missing pieces page** lists everything missing across all sets, which is handy for ordering replacements.
 
 Pictures are downloaded once and kept in `data/images/`, so the collection still shows its pictures without internet.
@@ -130,6 +130,8 @@ server/                 Express API (Node.js)
   capture.js            photo sessions (iPhone → Mac), identified two at a time
   routes/sets.js        sets, inventories, missing pieces, stats
   routes/orphans.js     orphan pieces and "put one back"
+  routes/parts.js       part numbers that are the same piece (other moulds)
+  part-links.js         finds other moulds at Rebrickable, in the background
   routes/catalog.js     piece lookup, image proxy, settings
 client/                 React frontend (Vite)
   src/pages/            Collection, Board, Set, Missing pieces, Orphan pieces, Settings, Capture (phone)
@@ -147,11 +149,14 @@ SQLite file `data/brick-shelf.db`:
 - **sets**: one row per set we own: set number, name, year, theme, piece count, picture, owner, notes, and the counting stage (`todo`, `counting`, `done`) with its position on the board and when counting started and finished. The same set can be added twice if you own two copies.
 - **set_parts**: the set's inventory: part number, element ID, colour, quantity, spare flag, picture and **missing_qty**.
 - **orphans**: loose pieces: element ID and/or part number, colour, quantity, where they're kept.
+- **part_links**, **part_same**, **part_checked**: part numbers that are the same piece in another mould (from Rebrickable or linked by hand), and which part numbers were already looked up.
 - **settings**: the API key, when it's entered in the app, and the weekly plan.
 
 Databases from older versions are upgraded automatically on start: existing sets become *To count*, except sets that already have missing pieces marked, which become *Counting*.
 
-An orphan matches a missing piece when it has the same **element ID**, or the same **part number in the same colour**.
+An orphan matches a missing piece when it has the same **element ID**, or the same **part number in the same colour**. Part numbers of one piece in different moulds count as the same part number. The app finds them in Rebrickable's list of moulds for each part (`molds`), for every part number in your sets and orphan pile: in the background when it starts, when you add a set or an orphan, and when you save the API key. It asks for 100 part numbers at a time and only once per part number. *Settings* shows how far it got.
+
+If Rebrickable doesn't link two numbers you know are the same piece, open the missing piece (on the set's page or *Missing pieces*), click **🔗 In the pile under another number?** and type the orphan's element ID or part number. **✕** next to *Same piece as #…* undoes a link, and Rebrickable won't add it back.
 
 ### API
 
@@ -169,6 +174,9 @@ An orphan matches a missing piece when it has the same **element ID**, or the sa
 | GET / POST | `/api/orphans` | list / add (merges with the same piece in the same place) |
 | PATCH / DELETE | `/api/orphans/:id` | change count or location / remove |
 | POST | `/api/orphans/:id/use` | `{ setPartId, quantity }`: move into a set |
+| GET / POST | `/api/parts/same` / `/api/parts/same/check` | how far the mould lookup got / look up new part numbers now |
+| GET / POST | `/api/parts/:part/same` | other part numbers of the same piece / `{ other }`: link one by hand (part number or element ID) |
+| DELETE | `/api/parts/:part/same/:other` | they're not the same piece |
 | GET | `/api/catalog/lookup?q=` | identify a piece by element ID or part number |
 | GET | `/api/img?u=` | cached picture |
 | POST | `/api/capture/sessions` | `{ id? }`: start (or reuse) a photo session; returns the phone link and QR code |

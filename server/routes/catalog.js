@@ -5,7 +5,7 @@ import { legoElementImage } from '../rebrickable.js';
 
 export const API_KEY_SETTING = 'rebrickable_api_key';
 
-export function catalogRouter({ db, catalog, images, envApiKey }) {
+export function catalogRouter({ db, catalog, images, envApiKey, partLinks }) {
   const r = Router();
 
   // Identify a piece from an element ID or a design number.
@@ -57,14 +57,20 @@ export function catalogRouter({ db, catalog, images, envApiKey }) {
       `SELECT p.id AS set_part_id, p.missing_qty, p.quantity, p.is_spare, s.id AS set_id, s.set_num, s.name AS set_name
        FROM set_parts p JOIN sets s ON s.id = p.set_id
        WHERE p.missing_qty > 0
-         AND ((@element_id IS NOT NULL AND p.element_id = @element_id) OR (p.part_num = @part_num AND p.color_id IS @color_id))
+         AND ((@element_id IS NOT NULL AND p.element_id = @element_id)
+           OR (p.color_id IS @color_id AND (p.part_num = @part_num
+             OR EXISTS (SELECT 1 FROM part_same x WHERE x.part_num = p.part_num AND x.same_as = @part_num))))
        ORDER BY s.name COLLATE NOCASE`,
     );
     const orphanStmt = db.prepare(
       `SELECT COALESCE(SUM(quantity), 0) AS n FROM orphans
-       WHERE (@element_id IS NOT NULL AND element_id = @element_id) OR (part_num = @part_num AND color_id IS @color_id)`,
+       WHERE (@element_id IS NOT NULL AND element_id = @element_id)
+          OR (color_id IS @color_id AND (part_num = @part_num
+            OR EXISTS (SELECT 1 FROM part_same x WHERE x.part_num = orphans.part_num AND x.same_as = @part_num)))`,
     );
+    partLinks?.checkLater([...new Set(candidates.map((c) => c.part_num))]);
     for (const c of candidates) {
+      c.same_parts = partLinks?.sameAs(c.part_num) ?? [];
       const key = { element_id: c.element_id ?? null, part_num: c.part_num, color_id: c.color_id ?? null };
       c.needed_by = neededStmt.all(key);
       c.orphan_qty = orphanStmt.get(key).n;
@@ -101,6 +107,7 @@ export function catalogRouter({ db, catalog, images, envApiKey }) {
     const key = String(req.body?.apiKey ?? '').trim();
     if (key && !/^[A-Za-z0-9]{16,64}$/.test(key)) throw new HttpError(400, 'That does not look like a Rebrickable API key');
     setSetting(db, API_KEY_SETTING, key || null);
+    if (key) partLinks?.checkAll();
     res.json(keyInfo());
   });
 
